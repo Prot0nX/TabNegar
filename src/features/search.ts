@@ -271,8 +271,9 @@ export function mountSearch(
           attrs: { 'aria-selected': idx === activeIndex ? 'true' : 'false' },
           on: {
             mousedown: (ev) => {
+              if (ev.button !== 0 && ev.button !== 1) return;
               ev.preventDefault();
-              executeEntry(entry, ev.ctrlKey || ev.metaKey);
+              executeEntry(entry, ev.button === 1 || ev.ctrlKey || ev.metaKey);
             },
           },
         },
@@ -370,7 +371,9 @@ export function mountSearch(
     wrap.hidden = !store.getState().settings.visibility.search;
   }
 
-  store.subscribe(syncVisibility);
+  store.subscribe((_, changed) => {
+    if (changed === 'settings' || changed === 'all') syncVisibility();
+  });
   syncVisibility();
 
   return {

@@ -7,8 +7,10 @@ import './styles/overlays.css';
 import { mountCalendar } from './calendar/calendar-ui';
 import { el } from './core/dom';
 import { icon } from './core/icons';
+import { sanitizeWallpaperDataUrl } from './core/sanitize';
 import { createStorageService } from './core/storage';
 import { createStore, type AppState } from './core/store';
+import { showToast } from './core/toast';
 import { mountBookmarksDrawer } from './features/bookmarks';
 import { mountClock } from './features/clock';
 import { mountNotesDrawer } from './features/notes';
@@ -38,10 +40,11 @@ function applyVisualTheme(state: Readonly<AppState>): void {
   root.style.setProperty('--wp-dim', String(settings.background.imageDim));
 
   const wpLayer = document.getElementById('wallpaper-layer');
-  const hasPhoto = settings.background.kind === 'image' && Boolean(wallpaper);
+  const safeWallpaper = sanitizeWallpaperDataUrl(wallpaper);
+  const hasPhoto = settings.background.kind === 'image' && Boolean(safeWallpaper);
   root.dataset.hasWallpaper = hasPhoto ? 'true' : 'false';
   if (wpLayer) {
-    wpLayer.style.backgroundImage = hasPhoto && wallpaper ? `url("${wallpaper}")` : '';
+    wpLayer.style.backgroundImage = hasPhoto && safeWallpaper ? `url("${safeWallpaper}")` : '';
   }
 }
 
@@ -50,7 +53,9 @@ async function bootstrap(): Promise<void> {
   if (!app) return;
 
   const storage = createStorageService();
-  const store = createStore(storage);
+  const store = createStore(storage, {
+    onError: (msg) => showToast(msg, 'error'),
+  });
 
   // Top bar landmarks
   const dateChipBtn = el('button', {
@@ -195,7 +200,10 @@ async function bootstrap(): Promise<void> {
     bookmarksDialog,
     bookmarksBtn,
     store,
-    (title, url) => quickAccess.pinBookmark(title, url)
+    (title, url) => {
+      void quickAccess.pinBookmark(title, url);
+      return true;
+    }
   );
   getBookmarksRef = () => bookmarks.getFlatBookmarks();
 
@@ -217,6 +225,7 @@ async function bootstrap(): Promise<void> {
     bookmarks.close(instant);
     notes.close(instant);
     settings.close(instant);
+    quickAccess.closeModal(instant);
   }
 
   bindGlobalShortcuts({
@@ -225,27 +234,32 @@ async function bootstrap(): Promise<void> {
       search.focus();
     },
     onCalendar: () => {
+      if (quickAccess.isModalOpen()) return;
       const wasOpen = calendar.isOpen();
       closeAllOverlays(true);
       if (!wasOpen) calendar.toggle(true);
     },
     onBookmarks: () => {
+      if (quickAccess.isModalOpen()) return;
       const wasOpen = bookmarks.isOpen();
       closeAllOverlays(true);
       if (!wasOpen) bookmarks.open(true);
     },
     onNotes: () => {
+      if (quickAccess.isModalOpen()) return;
       const wasOpen = notes.isOpen();
       closeAllOverlays(true);
       if (!wasOpen) notes.open(true);
     },
     onSettings: () => {
+      if (quickAccess.isModalOpen()) return;
       const wasOpen = settings.isOpen();
       closeAllOverlays(true);
       if (!wasOpen) settings.open(true);
     },
     onEscape: () => {
       if (
+        quickAccess.isModalOpen() ||
         calendar.isOpen() ||
         bookmarks.isOpen() ||
         notes.isOpen() ||
@@ -262,16 +276,16 @@ async function bootstrap(): Promise<void> {
   // Non-blocking background weather update
   void weather.refresh(false);
 
-  // Sync changes across open New Tab instances
+  // Sync changes from other open New Tab instances (skipping self-echoes)
   window.addEventListener('storage', (ev) => {
     if (ev.key === 'tabnegar:theme' || ev.key === 'tabnegar:accent') {
-      void store.init();
+      void store.syncExternal();
     }
   });
 
   if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
     chrome.storage.onChanged.addListener(() => {
-      void store.init();
+      void store.syncExternal();
     });
   }
 }

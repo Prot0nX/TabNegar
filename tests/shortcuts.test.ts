@@ -40,4 +40,11 @@ describe('layout-independent keyboard shortcuts (Review Focus #4)', () => {
     expect(resolveShortcutAction({ code: 'KeyB', key: 'b', ctrlKey: false, metaKey: true, altKey: false, target: body })).toBeNull();
     expect(resolveShortcutAction({ code: 'KeyN', key: 'n', ctrlKey: false, metaKey: false, altKey: true, target: body })).toBeNull();
   });
+
+  it('ignores already defaultPrevented, repeated, or IME-composing keyboard events', () => {
+    const body = fakeTarget('BODY');
+    expect(resolveShortcutAction({ code: 'Escape', key: 'Escape', ctrlKey: false, metaKey: false, altKey: false, target: body, defaultPrevented: true })).toBeNull();
+    expect(resolveShortcutAction({ code: 'KeyC', key: 'c', ctrlKey: false, metaKey: false, altKey: false, target: body, repeat: true })).toBeNull();
+    expect(resolveShortcutAction({ code: 'KeyC', key: 'c', ctrlKey: false, metaKey: false, altKey: false, target: body, isComposing: true })).toBeNull();
+  });
 });

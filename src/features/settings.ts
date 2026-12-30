@@ -64,6 +64,7 @@ async function compressWallpaperImage(file: File): Promise<string> {
 }
 
 function makeSwitchRow(
+  key: string,
   label: string,
   checked: boolean,
   onToggle: (next: boolean) => void
@@ -72,6 +73,7 @@ function makeSwitchRow(
     className: 'switch',
     type: 'button',
     role: 'switch',
+    dataset: { settingKey: key },
     attrs: { 'aria-checked': checked ? 'true' : 'false', 'aria-label': label },
     on: {
       click: () => {
@@ -123,7 +125,19 @@ export function mountSettingsDrawer(
   function render(): void {
     const { settings, wallpaper } = store.getState();
     const { numerals } = settings;
-    const activeId = (document.activeElement as HTMLElement | null)?.id;
+    const activeEl = dialog.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement | null)
+      : null;
+    const activeSettingKey = activeEl?.dataset.settingKey;
+    const activeId = activeEl?.id;
+    const selStart =
+      activeEl instanceof HTMLInputElement && (activeEl.type === 'text' || activeEl.type === 'search')
+        ? activeEl.selectionStart
+        : null;
+    const selEnd =
+      activeEl instanceof HTMLInputElement && (activeEl.type === 'text' || activeEl.type === 'search')
+        ? activeEl.selectionEnd
+        : null;
 
     clear(body);
 
@@ -141,6 +155,7 @@ export function mountSettingsDrawer(
           className: 'segmented-btn',
           type: 'button',
           text: opt.label,
+          dataset: { settingKey: `theme-${opt.id}` },
           attrs: { 'aria-pressed': settings.theme === opt.id ? 'true' : 'false' },
           on: { click: () => void store.updateSettings({ theme: opt.id }) },
         })
@@ -155,6 +170,7 @@ export function mountSettingsDrawer(
           className: 'swatch-btn',
           type: 'button',
           title: acc.label,
+          dataset: { settingKey: `accent-${acc.id}` },
           attrs: {
             'aria-label': acc.label,
             'aria-pressed': settings.accent === acc.id ? 'true' : 'false',
@@ -179,6 +195,7 @@ export function mountSettingsDrawer(
           className: 'segmented-btn',
           type: 'button',
           text: opt.label,
+          dataset: { settingKey: `bg-${opt.id}` },
           attrs: { 'aria-pressed': settings.background.kind === opt.id ? 'true' : 'false' },
           on: {
             click: () =>
@@ -286,6 +303,7 @@ export function mountSettingsDrawer(
         className: 'range-slider',
         type: 'range',
         value: String(settings.background.imageDim),
+        dataset: { settingKey: 'slider-dim' },
         attrs: { min: 0, max: 75, step: 5, 'aria-label': 'تاریکی روی تصویر پس‌زمینه' },
         on: {
           input: () => {
@@ -309,6 +327,7 @@ export function mountSettingsDrawer(
         className: 'range-slider',
         type: 'range',
         value: String(settings.background.imageBlur),
+        dataset: { settingKey: 'slider-blur' },
         attrs: { min: 0, max: 20, step: 1, 'aria-label': 'میزان محوشدگی تصویر پس‌زمینه' },
         on: {
           input: () => {
@@ -367,6 +386,7 @@ export function mountSettingsDrawer(
       className: 'range-slider',
       type: 'range',
       value: String(settings.quickAccessColumns),
+      dataset: { settingKey: 'slider-cols' },
       attrs: { min: 4, max: 8, step: 1, 'aria-label': 'تعداد ستون‌های دسترسی سریع' },
       on: {
         input: () => {
@@ -387,6 +407,7 @@ export function mountSettingsDrawer(
         className: 'segmented-btn',
         type: 'button',
         text: '۲۴ ساعته',
+        dataset: { settingKey: 'clock-24' },
         attrs: { 'aria-pressed': settings.clock24h ? 'true' : 'false' },
         on: { click: () => void store.updateSettings({ clock24h: true }) },
       }),
@@ -394,6 +415,7 @@ export function mountSettingsDrawer(
         className: 'segmented-btn',
         type: 'button',
         text: '۱۲ ساعته',
+        dataset: { settingKey: 'clock-12' },
         attrs: { 'aria-pressed': !settings.clock24h ? 'true' : 'false' },
         on: { click: () => void store.updateSettings({ clock24h: false }) },
       })
@@ -410,6 +432,7 @@ export function mountSettingsDrawer(
           className: 'segmented-btn',
           type: 'button',
           text: opt.label,
+          dataset: { settingKey: `num-${opt.id}` },
           attrs: { 'aria-pressed': settings.numerals === opt.id ? 'true' : 'false' },
           on: { click: () => void store.updateSettings({ numerals: opt.id }) },
         })
@@ -420,24 +443,24 @@ export function mountSettingsDrawer(
       'section',
       { className: 'settings-section' },
       el('h3', { className: 'settings-heading', text: 'چیدمان و نمایش' }),
-      makeSwitchRow('نمایش ساعت', settings.visibility.clock, (v) =>
+      makeSwitchRow('sw-clock', 'نمایش ساعت', settings.visibility.clock, (v) =>
         void store.updateSettings({ visibility: { ...settings.visibility, clock: v } })
       ),
-      makeSwitchRow('نمایش سلام کوتاه', settings.visibility.greeting, (v) =>
+      makeSwitchRow('sw-greeting', 'نمایش سلام کوتاه', settings.visibility.greeting, (v) =>
         void store.updateSettings({ visibility: { ...settings.visibility, greeting: v } })
       ),
-      makeSwitchRow('نمایش نوار جستجو', settings.visibility.search, (v) =>
+      makeSwitchRow('sw-search', 'نمایش نوار جستجو', settings.visibility.search, (v) =>
         void store.updateSettings({ visibility: { ...settings.visibility, search: v } })
       ),
-      makeSwitchRow('نمایش دسترسی سریع', settings.visibility.quickAccess, (v) =>
+      makeSwitchRow('sw-qa', 'نمایش دسترسی سریع', settings.visibility.quickAccess, (v) =>
         void store.updateSettings({ visibility: { ...settings.visibility, quickAccess: v } })
       ),
-      makeSwitchRow('نمایش آب‌وهوا', settings.visibility.weather, (v) => {
+      makeSwitchRow('sw-weather', 'نمایش آب‌وهوا', settings.visibility.weather, (v) => {
         void store.updateSettings({ visibility: { ...settings.visibility, weather: v } });
         if (v) onWeatherCityChanged();
       }),
       el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'فرمت ساعت' }), clockFormatSeg),
-      makeSwitchRow('نمایش ثانیه در ساعت', settings.showSeconds, (v) =>
+      makeSwitchRow('sw-seconds', 'نمایش ثانیه در ساعت', settings.showSeconds, (v) =>
         void store.updateSettings({ showSeconds: v })
       ),
       el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'ارقام صفحه' }), numSeg),
@@ -781,8 +804,12 @@ export function mountSettingsDrawer(
       const restored = document.getElementById(activeId) as HTMLInputElement | null;
       if (restored) {
         restored.focus();
-        restored.setSelectionRange(restored.value.length, restored.value.length);
+        const posStart = selStart ?? restored.value.length;
+        const posEnd = selEnd ?? posStart;
+        restored.setSelectionRange(posStart, posEnd);
       }
+    } else if (activeSettingKey) {
+      body.querySelector<HTMLElement>(`[data-setting-key="${activeSettingKey}"]`)?.focus();
     }
   }
 
@@ -817,8 +844,10 @@ export function mountSettingsDrawer(
   });
 
   triggerBtn.addEventListener('click', () => toggle(false));
-  store.subscribe(() => {
-    if (dialog.open) render();
+  store.subscribe((_, changed) => {
+    if (dialog.open && (changed === 'settings' || changed === 'wallpaper' || changed === 'all')) {
+      render();
+    }
   });
 
   return {

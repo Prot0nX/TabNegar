@@ -56,20 +56,31 @@ export function isWeatherStale(
 async function fetchWithTimeout(
   url: string,
   fetchImpl: typeof fetch,
-  timeoutMs = WEATHER_TIMEOUT_MS
+  timeoutMs = WEATHER_TIMEOUT_MS,
+  externalSignal?: AbortSignal
 ): Promise<Response> {
   const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetchImpl(url, { signal: controller.signal });
   } finally {
     clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
   }
 }
 
 export async function fetchWeather(
   city: CityLocation,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal
 ): Promise<WeatherCache> {
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(city.latitude)}` +
@@ -77,7 +88,7 @@ export async function fetchWeather(
     `&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day` +
     `&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`;
 
-  const response = await fetchWithTimeout(url, fetchImpl);
+  const response = await fetchWithTimeout(url, fetchImpl, WEATHER_TIMEOUT_MS, signal);
   if (!response.ok) {
     throw new Error(`Open-Meteo HTTP ${response.status}`);
   }
@@ -178,12 +189,51 @@ export async function searchCities(
   return out;
 }
 
+export function createWeatherRequestCoordinator(fetchImpl: typeof fetch = fetch) {
+  let activeController: AbortController | null = null;
+  let seq = 0;
+
+  return {
+    async request(city: CityLocation): Promise<WeatherCache | null> {
+      activeController?.abort();
+      const controller = new AbortController();
+      activeController = controller;
+      const token = ++seq;
+
+      try {
+        const result = await fetchWeather(city, fetchImpl, controller.signal);
+        if (token !== seq) return null;
+        return result;
+      } catch (err) {
+        if (token !== seq || controller.signal.aborted) return null;
+        throw err;
+      } finally {
+        if (activeController === controller) {
+          activeController = null;
+        }
+      }
+    },
+    isBusy(): boolean {
+      return activeController !== null;
+    },
+  };
+}
+
+function formatTemp(value: number, numerals: 'fa' | 'en'): HTMLElement {
+  return el('span', {
+    dir: 'ltr',
+    attrs: { style: 'unicode-bidi: isolate; display: inline-block;' },
+    text: `${formatDigits(value, numerals)}°`,
+  });
+}
+
 export function mountWeather(
   triggerBtn: HTMLButtonElement,
   popoverEl: HTMLElement,
   store: Store,
   onOpenSettingsCity: () => void
 ): { refresh(force?: boolean): Promise<void>; close(instant?: boolean): void } {
+  const coordinator = createWeatherRequestCoordinator();
   let loading = false;
   let offlineError = false;
 
@@ -197,9 +247,7 @@ export function mountWeather(
       const mapped = mapWmoCode(weatherCache.weatherCode, weatherCache.isDay);
       triggerBtn.append(
         icon(mapped.icon, 16),
-        el('span', {
-          text: `${formatDigits(weatherCache.temperature, settings.numerals)}°`,
-        }),
+        formatTemp(weatherCache.temperature, settings.numerals),
         el('span', {
           className: 'chip-meta chip-label-hide-sm',
           text: weatherCache.cityName,
@@ -280,10 +328,11 @@ export function mountWeather(
         'div',
         { className: 'modal-actions-end' },
         icon(mapped.icon, 26),
-        el('span', {
-          className: 'weather-pop-temp',
-          text: `${formatDigits(weatherCache.temperature, numerals)}°`,
-        })
+        el(
+          'span',
+          { className: 'weather-pop-temp', dir: 'ltr' },
+          `${formatDigits(weatherCache.temperature, numerals)}°`
+        )
       )
     );
 
@@ -294,10 +343,7 @@ export function mountWeather(
         'div',
         { className: 'weather-stat' },
         el('span', { className: 'weather-stat-label', text: 'دمای حسی' }),
-        el('span', {
-          className: 'weather-stat-val',
-          text: `${formatDigits(weatherCache.apparentTemperature, numerals)}°`,
-        })
+        el('span', { className: 'weather-stat-val' }, formatTemp(weatherCache.apparentTemperature, numerals))
       ),
       el(
         'div',
@@ -312,19 +358,13 @@ export function mountWeather(
         'div',
         { className: 'weather-stat' },
         el('span', { className: 'weather-stat-label', text: 'بیشینه امروز' }),
-        el('span', {
-          className: 'weather-stat-val',
-          text: `${formatDigits(weatherCache.tempMax, numerals)}°`,
-        })
+        el('span', { className: 'weather-stat-val' }, formatTemp(weatherCache.tempMax, numerals))
       ),
       el(
         'div',
         { className: 'weather-stat' },
         el('span', { className: 'weather-stat-label', text: 'کمینه امروز' }),
-        el('span', {
-          className: 'weather-stat-val',
-          text: `${formatDigits(weatherCache.tempMin, numerals)}°`,
-        })
+        el('span', { className: 'weather-stat-val' }, formatTemp(weatherCache.tempMin, numerals))
       )
     );
 
@@ -373,21 +413,25 @@ export function mountWeather(
     const { settings, weatherCache } = store.getState();
     if (!settings.visibility.weather) return;
     if (!force && !isWeatherStale(weatherCache, settings.weatherCity)) return;
-    if (loading) return;
+    if (!force && loading) return;
 
+    const targetCity = settings.weatherCity;
     loading = true;
     offlineError = false;
     renderChip();
     if (popoverEl.matches(':popover-open')) renderPopover();
 
     try {
-      const fresh = await fetchWeather(settings.weatherCity);
+      const fresh = await coordinator.request(targetCity);
+      if (!fresh) return; // superseded by newer city request
+      const latestCity = store.getState().settings.weatherCity;
+      if (latestCity.name !== targetCity.name) return;
       offlineError = false;
       await store.setWeatherCache(fresh);
     } catch {
       offlineError = true;
     } finally {
-      loading = false;
+      loading = coordinator.isBusy();
       renderChip();
       if (popoverEl.matches(':popover-open')) renderPopover();
     }
@@ -404,9 +448,11 @@ export function mountWeather(
     popoverEl.togglePopover();
   });
 
-  store.subscribe(() => {
-    renderChip();
-    if (popoverEl.matches(':popover-open')) renderPopover();
+  store.subscribe((_, changed) => {
+    if (changed === 'weatherCache' || changed === 'settings' || changed === 'all') {
+      renderChip();
+      if (popoverEl.matches(':popover-open')) renderPopover();
+    }
   });
 
   renderChip();

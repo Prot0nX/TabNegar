@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   WEATHER_TTL_MS,
+  createWeatherRequestCoordinator,
   fetchWeather,
   isWeatherStale,
   mapWmoCode,
@@ -110,5 +111,67 @@ describe('Open-Meteo weather client and resilience (Review Focus #5)', () => {
       latitude: 29.5926,
       longitude: 52.5836,
     });
+  });
+
+  it('aborts superseded city fetch and ignores stale responses on rapid city switch', async () => {
+    let tehranAborted = false;
+    let resolveTehran!: (r: Response) => void;
+    const tehranPromise = new Promise<Response>((r) => {
+      resolveTehran = r;
+    });
+
+    const mockFetch: typeof fetch = (input, init) => {
+      const url = String(input);
+      if (url.includes('35.6892')) {
+        init?.signal?.addEventListener('abort', () => {
+          tehranAborted = true;
+        });
+        return tehranPromise;
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            current: {
+              temperature_2m: 21,
+              apparent_temperature: 20,
+              relative_humidity_2m: 30,
+              weather_code: 0,
+              is_day: 1,
+            },
+            daily: { temperature_2m_min: [12], temperature_2m_max: [25] },
+          }),
+          { status: 200 }
+        )
+      );
+    };
+
+    const coordinator = createWeatherRequestCoordinator(mockFetch);
+    const shiraz = { name: 'شیراز', latitude: 29.5926, longitude: 52.5836 };
+
+    const p1 = coordinator.request(DEFAULT_CITY);
+    const p2 = coordinator.request(shiraz);
+
+    // Resolve Tehran after Shiraz was already started
+    resolveTehran(
+      new Response(
+        JSON.stringify({
+          current: {
+            temperature_2m: 5,
+            apparent_temperature: 3,
+            relative_humidity_2m: 60,
+            weather_code: 3,
+            is_day: 1,
+          },
+          daily: { temperature_2m_min: [1], temperature_2m_max: [9] },
+        }),
+        { status: 200 }
+      )
+    );
+
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(tehranAborted).toBe(true);
+    expect(r1).toBeNull();
+    expect(r2?.cityName).toBe('شیراز');
+    expect(r2?.temperature).toBe(21);
   });
 });

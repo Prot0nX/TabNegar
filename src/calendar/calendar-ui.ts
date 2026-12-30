@@ -15,7 +15,11 @@ import {
   toJalali,
   type CalendarCell,
 } from './jalali';
-import { getIranEvents, isLunarYearCovered, isOfficialHoliday } from './iran-events';
+import {
+  getIranEvents,
+  hasUncoveredLunarYear,
+  isOfficialHoliday,
+} from './iran-events';
 import { applyInstantMode, clear, el } from '../core/dom';
 import { icon } from '../core/icons';
 import { formatDigits, pad2, toLatinDigits } from '../core/numerals';
@@ -230,7 +234,15 @@ export function mountCalendar(
         const gMonth = GREGORIAN_MONTHS_LONG[g.gm - 1] ?? '';
         const pDay = PERSIAN_WEEKDAYS_LONG[wd] ?? '';
         output.style.color = 'var(--ink-primary)';
-        output.textContent = `${pDay} — ${g.gd} ${gMonth} ${g.gy} (${g.gy}-${pad2(g.gm)}-${pad2(g.gd)})`;
+        clear(output);
+        output.append(
+          el('span', { text: `${pDay} — ` }),
+          el('span', {
+            dir: 'ltr',
+            attrs: { style: 'unicode-bidi: isolate; display: inline-block;' },
+            text: `${g.gd} ${gMonth} ${g.gy} (${g.gy}-${pad2(g.gm)}-${pad2(g.gd)})`,
+          })
+        );
       } else {
         if (!isValidGregorianDate(y, m, d)) {
           output.textContent = 'تاریخ میلادی معتبر نیست.';
@@ -242,9 +254,14 @@ export function mountCalendar(
         const pMonth = PERSIAN_MONTHS[j.jm - 1] ?? '';
         const pDay = PERSIAN_WEEKDAYS_LONG[wd] ?? '';
         output.style.color = 'var(--ink-primary)';
-        output.textContent = formatDigits(
-          `${pDay}، ${j.jd} ${pMonth} ${j.jy} (${j.jy}/${pad2(j.jm)}/${pad2(j.jd)})`,
-          numerals
+        clear(output);
+        output.append(
+          el('span', { text: formatDigits(`${pDay}، ${j.jd} ${pMonth} ${j.jy} `, numerals) }),
+          el('span', {
+            dir: 'ltr',
+            attrs: { style: 'unicode-bidi: isolate; display: inline-block;' },
+            text: formatDigits(`(${j.jy}/${pad2(j.jm)}/${pad2(j.jd)})`, numerals),
+          })
         );
       }
     }
@@ -262,9 +279,14 @@ export function mountCalendar(
     return wrap;
   }
 
-  function renderPopover(): void {
+  function renderPopover(restoreFocusKey?: string): void {
     const { numerals } = store.getState().settings;
     const t = getTodayFresh();
+    const prevFocusKey =
+      restoreFocusKey ??
+      (popoverEl.contains(document.activeElement)
+        ? (document.activeElement as HTMLElement | null)?.dataset.focusKey
+        : undefined);
 
     const isViewingToday =
       mode === 'jalali'
@@ -294,13 +316,14 @@ export function mountCalendar(
         className: 'segmented-btn',
         type: 'button',
         text: 'شمسی',
+        dataset: { focusKey: 'mode-jalali' },
         attrs: { 'aria-pressed': mode === 'jalali' ? 'true' : 'false' },
         on: {
           click: () => {
             if (mode === 'jalali') return;
             mode = 'jalali';
             viewJ = { jy: selected.jy, jm: selected.jm };
-            renderPopover();
+            renderPopover('mode-jalali');
           },
         },
       }),
@@ -308,13 +331,14 @@ export function mountCalendar(
         className: 'segmented-btn',
         type: 'button',
         text: 'میلادی',
+        dataset: { focusKey: 'mode-gregorian' },
         attrs: { 'aria-pressed': mode === 'gregorian' ? 'true' : 'false' },
         on: {
           click: () => {
             if (mode === 'gregorian') return;
             mode = 'gregorian';
             viewG = { gy: selected.gy, gm: selected.gm };
-            renderPopover();
+            renderPopover('mode-gregorian');
           },
         },
       })
@@ -324,6 +348,7 @@ export function mountCalendar(
       className: 'btn btn-ghost',
       type: 'button',
       text: 'امروز',
+      dataset: { focusKey: 'cal-today' },
       disabled: isViewingToday,
       on: { click: jumpToday },
     });
@@ -333,6 +358,7 @@ export function mountCalendar(
       {
         className: 'btn-icon',
         type: 'button',
+        dataset: { focusKey: 'cal-close' },
         attrs: { 'aria-label': 'بستن تقویم' },
         on: { click: () => popoverEl.hidePopover() },
       },
@@ -352,6 +378,7 @@ export function mountCalendar(
       {
         className: 'btn-icon',
         type: 'button',
+        dataset: { focusKey: 'cal-prev' },
         attrs: { 'aria-label': 'ماه قبل' },
         on: { click: () => shiftMonth(-1) },
       },
@@ -362,6 +389,7 @@ export function mountCalendar(
       {
         className: 'btn-icon',
         type: 'button',
+        dataset: { focusKey: 'cal-next' },
         attrs: { 'aria-label': 'ماه بعد' },
         on: { click: () => shiftMonth(1) },
       },
@@ -439,6 +467,7 @@ export function mountCalendar(
         {
           className: classes.join(' '),
           type: 'button',
+          dataset: { focusKey: `day-${cell.jy}-${cell.jm}-${cell.jd}` },
           attrs: {
             'aria-label': `${PERSIAN_WEEKDAYS_LONG[cell.weekdayIndex]} ${cell.jd} ${PERSIAN_MONTHS[cell.jm - 1]} ${cell.jy}`,
             'aria-pressed': isSelected ? 'true' : 'false',
@@ -458,7 +487,7 @@ export function mountCalendar(
                 viewJ = { jy: cell.jy, jm: cell.jm };
                 viewG = { gy: cell.gy, gm: cell.gm };
               }
-              renderPopover();
+              renderPopover(`day-${cell.jy}-${cell.jm}-${cell.jd}`);
             },
           },
         },
@@ -535,8 +564,7 @@ export function mountCalendar(
       );
     }
 
-    const viewedJalaliYear = mode === 'jalali' ? viewJ.jy : selected.jy;
-    if (!isLunarYearCovered(viewedJalaliYear)) {
+    if (hasUncoveredLunarYear(cells)) {
       detail.appendChild(
         el('div', {
           className: 'cal-note',
@@ -549,6 +577,13 @@ export function mountCalendar(
     }
 
     popoverEl.append(topRow, navRow, weekdaysRow, grid, detail, buildConverterSection());
+
+    if (prevFocusKey) {
+      const target = popoverEl.querySelector<HTMLElement>(`[data-focus-key="${prevFocusKey}"]`);
+      if (target && !(target as HTMLButtonElement).disabled) {
+        target.focus();
+      }
+    }
   }
 
   popoverEl.addEventListener('toggle', () => {
@@ -556,6 +591,8 @@ export function mountCalendar(
     triggerBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) {
       renderPopover();
+      const firstControl = popoverEl.querySelector<HTMLElement>('[data-focus-key="cal-prev"]');
+      firstControl?.focus();
     }
   });
 
@@ -564,10 +601,12 @@ export function mountCalendar(
     popoverEl.togglePopover();
   });
 
-  store.subscribe(() => {
-    renderTrigger();
-    if (popoverEl.matches(':popover-open')) {
-      renderPopover();
+  store.subscribe((_, changed) => {
+    if (changed === 'settings' || changed === 'all') {
+      renderTrigger();
+      if (popoverEl.matches(':popover-open')) {
+        renderPopover();
+      }
     }
   });
 

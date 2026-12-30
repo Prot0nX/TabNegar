@@ -1,0 +1,30 @@
+{
+  "name": "TabNegar",
+  "mode": "operate",
+  "direction": "rtl",
+  "locale": "fa",
+  "font": {
+    "sans": "Vazirmatn Variable"
+  },
+  "colorScheme": "light dark",
+  "tokens": {
+    "canvas": { "light": "#f8f7f4", "dark": "#0f1115" },
+    "surface": { "light": "#ffffff", "dark": "#171a21" },
+    "subtle": { "light": "#f0eee9", "dark": "#1f242e" },
+    "inkPrimary": { "light": "#18181b", "dark": "#f4f4f5" },
+    "inkSecondary": { "light": "#52525b", "dark": "#a1a1aa" },
+    "inkHoliday": { "light": "#c81e3a", "dark": "#f87171" },
+    "accents": {
+      "cobalt": { "light": "#0d6e8a", "dark": "#4cc3e0" },
+      "slate": { "light": "#27272a", "dark": "#e4e4e7" },
+      "emerald": { "light": "#0f766e", "dark": "#2dd4bf" },
+      "amber": { "light": "#b45309", "dark": "#f59e0b" },
+      "rose": { "light": "#be123c", "dark": "#fb7185" }
+    }
+  },
+  "motion": {
+    "easeOut": "cubic-bezier(0.23, 1, 0.32, 1)",
+    "easeDrawer": "cubic-bezier(0.32, 0.72, 0, 1)",
+    "keyboardInstant": true
+  }
+}

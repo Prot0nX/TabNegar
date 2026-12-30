@@ -78,6 +78,46 @@ export function mountNotesDrawer(
 
   const body = el('div', { className: 'drawer-body' });
 
+  // Persistent Tasks add-input & dynamic list slot so typing never loses focus
+  const todoAddInput = el('input', {
+    className: 'field-input',
+    type: 'text',
+    placeholder: 'کار جدید بنویسید و Enter بزنید…',
+    attrs: { maxlength: MAX_TODO_LENGTH, 'aria-label': 'کار جدید' },
+  });
+
+  const todoAddForm = el(
+    'form',
+    {
+      className: 'todo-form',
+      on: {
+        submit: async (ev) => {
+          ev.preventDefault();
+          const text = todoAddInput.value.trim().slice(0, MAX_TODO_LENGTH);
+          if (!text) return;
+          const { todos: current, settings } = store.getState();
+          if (current.length >= MAX_TODOS) {
+            showToast(`حداکثر ${formatDigits(MAX_TODOS, settings.numerals)} کار قابل ثبت است.`, 'error');
+            return;
+          }
+          const next: TodoItem[] = [
+            { id: `td-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, text, done: false, createdAt: Date.now() },
+            ...current,
+          ];
+          const ok = await store.setTodos(next);
+          if (ok) {
+            todoAddInput.value = '';
+          }
+          todoAddInput.focus();
+        },
+      },
+    },
+    todoAddInput,
+    el('button', { className: 'btn btn-primary', type: 'submit', text: 'افزودن' })
+  );
+
+  const todosListSlot = el('div', { attrs: { style: 'display: flex; flex-direction: column; gap: 12px;' } });
+
   dialog.append(
     el('div', { className: 'drawer-header' }, tabList, closeBtn),
     body
@@ -90,48 +130,17 @@ export function mountNotesDrawer(
     badgeEl.textContent = formatDigits(pending, settings.numerals);
   }
 
-  function renderTodosTab(): void {
+  function renderTodosListOnly(): void {
     const { todos, settings } = store.getState();
     const { numerals } = settings;
+    const pending = todos.filter((t) => !t.done).length;
+    todosTabBtn.textContent =
+      pending > 0 ? `کارها (${formatDigits(pending, numerals)})` : 'کارها';
 
-    const addInput = el('input', {
-      className: 'field-input',
-      type: 'text',
-      placeholder: 'کار جدید بنویسید و Enter بزنید…',
-      attrs: { maxlength: MAX_TODO_LENGTH, 'aria-label': 'کار جدید' },
-    });
-
-    const addForm = el(
-      'form',
-      {
-        className: 'todo-form',
-        on: {
-          submit: async (ev) => {
-            ev.preventDefault();
-            const text = addInput.value.trim().slice(0, MAX_TODO_LENGTH);
-            if (!text) return;
-            const current = store.getState().todos;
-            if (current.length >= MAX_TODOS) {
-              showToast(`حداکثر ${formatDigits(MAX_TODOS, numerals)} کار قابل ثبت است.`, 'error');
-              return;
-            }
-            const next: TodoItem[] = [
-              { id: `td-${Date.now().toString(36)}`, text, done: false, createdAt: Date.now() },
-              ...current,
-            ];
-            addInput.value = '';
-            await store.setTodos(next);
-          },
-        },
-      },
-      addInput,
-      el('button', { className: 'btn btn-primary', type: 'submit', text: 'افزودن' })
-    );
-
-    body.appendChild(addForm);
+    clear(todosListSlot);
 
     if (todos.length === 0) {
-      body.appendChild(
+      todosListSlot.appendChild(
         el(
           'div',
           { className: 'empty-state' },
@@ -186,14 +195,13 @@ export function mountNotesDrawer(
       );
     }
 
-    const remaining = todos.filter((t) => !t.done).length;
-    const completed = todos.length - remaining;
+    const completed = todos.length - pending;
 
     const footer = el(
       'div',
       { className: 'todo-footer' },
       el('span', {
-        text: `${formatDigits(remaining, numerals)} کار باقی‌مانده`,
+        text: `${formatDigits(pending, numerals)} کار باقی‌مانده`,
       }),
       completed > 0
         ? el('button', {
@@ -210,7 +218,12 @@ export function mountNotesDrawer(
         : null
     );
 
-    body.append(list, footer);
+    todosListSlot.append(list, footer);
+  }
+
+  function renderTodosTab(): void {
+    body.append(todoAddForm, todosListSlot);
+    renderTodosListOnly();
   }
 
   function renderNotesTab(): void {
@@ -245,9 +258,9 @@ export function mountNotesDrawer(
 
       if (saveTimer !== undefined) window.clearTimeout(saveTimer);
       saveTimer = window.setTimeout(async () => {
-        await store.setNotes(textarea.value);
+        const ok = await store.setNotes(textarea.value);
         saveStatus = 'saved';
-        statusEl.textContent = 'ذخیره شد';
+        statusEl.textContent = ok ? 'ذخیره شد' : 'خطا در ذخیره';
       }, 250);
     });
 
@@ -308,10 +321,14 @@ export function mountNotesDrawer(
 
   triggerBtn.addEventListener('click', () => toggle(false));
 
-  store.subscribe(() => {
-    syncBadge();
-    // Avoid clobbering active textarea cursor while user is typing in Notes tab
-    if (dialog.open && activeTab === 'todos') {
+  store.subscribe((_, changed) => {
+    if (changed === 'todos' || changed === 'settings' || changed === 'all') {
+      syncBadge();
+      if (dialog.open && activeTab === 'todos') {
+        renderTodosListOnly();
+      }
+    }
+    if (dialog.open && activeTab === 'notes' && changed === 'all') {
       renderBody();
     }
   });

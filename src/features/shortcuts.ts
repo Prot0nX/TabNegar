@@ -13,6 +13,9 @@ export interface ShortcutEventLike {
   metaKey: boolean;
   altKey: boolean;
   target: EventTarget | null;
+  defaultPrevented?: boolean;
+  repeat?: boolean;
+  isComposing?: boolean;
 }
 
 export interface ShortcutHandlers {
@@ -33,6 +36,10 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export function resolveShortcutAction(event: ShortcutEventLike): ShortcutAction | null {
+  if (event.defaultPrevented || event.repeat || event.isComposing) {
+    return null;
+  }
+
   if (event.code === 'Escape' || event.key === 'Escape') {
     return 'escape';
   }

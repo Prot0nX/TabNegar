@@ -185,6 +185,7 @@ export function mountBookmarksDrawer(
           {
             className: 'bm-folder-btn',
             type: 'button',
+            dataset: { folderId: node.id },
             attrs: { 'aria-expanded': isOpen ? 'true' : 'false' },
             on: {
               click: () => {
@@ -193,7 +194,7 @@ export function mountBookmarksDrawer(
                 } else {
                   expandedFolders.add(node.id);
                 }
-                renderList();
+                renderList(node.id);
               },
             },
           },
@@ -213,7 +214,7 @@ export function mountBookmarksDrawer(
     }
   }
 
-  function renderList(): void {
+  function renderList(focusFolderId?: string): void {
     clear(listContainer);
     const pinned = pinnedSet();
     const needle = normalizeSearch(query);
@@ -252,6 +253,9 @@ export function mountBookmarksDrawer(
     }
 
     renderFolderNodes(tree, pinned, listContainer);
+    if (focusFolderId) {
+      listContainer.querySelector<HTMLElement>(`[data-folder-id="${CSS.escape(focusFolderId)}"]`)?.focus();
+    }
   }
 
   async function refreshTree(): Promise<void> {
@@ -298,8 +302,8 @@ export function mountBookmarksDrawer(
   });
 
   triggerBtn.addEventListener('click', () => toggle(false));
-  store.subscribe(() => {
-    if (dialog.open) renderList();
+  store.subscribe((_, changed) => {
+    if (dialog.open && (changed === 'quickAccess' || changed === 'all')) renderList();
   });
 
   void refreshTree();

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_URL_UTF8_BYTES,
   looksLikeUrl,
   sanitizeUrl,
+  sanitizeWallpaperDataUrl,
   validateBackupPayload,
 } from '../src/core/sanitize';
 import {
@@ -75,6 +77,25 @@ describe('URL sanitization and detection (Review Focus #3)', () => {
     expect(sanitizeUrl('not a url with spaces')).toBeNull();
   });
 
+  it('caps URL length at MAX_URL_UTF8_BYTES so a single item cannot breach sync quota', () => {
+    const huge = `https://example.com/${'a'.repeat(MAX_URL_UTF8_BYTES + 100)}`;
+    expect(sanitizeUrl(huge)).toBeNull();
+  });
+
+  it('validates wallpaper data URLs strictly to prevent CSS url() injection', () => {
+    expect(sanitizeWallpaperDataUrl('data:image/webp;base64,UklGRh4AAABXRUJQ')).toBe(
+      'data:image/webp;base64,UklGRh4AAABXRUJQ'
+    );
+    expect(sanitizeWallpaperDataUrl('data:image/jpeg;base64,/9j/4AAQ')).toBe(
+      'data:image/jpeg;base64,/9j/4AAQ'
+    );
+    expect(sanitizeWallpaperDataUrl('data:image/svg+xml;base64,PHN2Zz4=')).toBeNull();
+    expect(sanitizeWallpaperDataUrl('https://evil.example/track.png')).toBeNull();
+    expect(
+      sanitizeWallpaperDataUrl('data:image/png;base64,AAA");background:url("https://evil.com')
+    ).toBeNull();
+  });
+
   it('distinguishes URL-like inputs from search queries', () => {
     expect(looksLikeUrl('github.com')).toBe(true);
     expect(looksLikeUrl('https://fa.wikipedia.org/wiki/ایران')).toBe(true);
@@ -91,10 +112,10 @@ describe('sharded sync storage and quota safety (Review Focus #1)', () => {
     const storage = createStorageService({ sync: syncArea, local: localArea });
     const encoder = new TextEncoder();
 
-    const persianText = 'یادداشت بسیار طولانی فارسی برای بررسی تقسیم‌بندی خودکار در حافظه همگام‌سازی کروم '.repeat(2);
+    const persianText = 'یادداشت بسیار طولانی فارسی برای بررسی تقسیم‌بندی خودکار در حافظه همگام‌سازی کروم '.repeat(2).trim();
     const manyTodos: TodoItem[] = Array.from({ length: 100 }, (_, i) => ({
       id: `todo-${i}`,
-      text: `${i + 1}: ${persianText}`.slice(0, 195),
+      text: `${i + 1}: ${persianText}`.slice(0, 195).trim(),
       done: i % 3 === 0,
       createdAt: 1700000000000 + i,
     }));
@@ -199,5 +220,104 @@ describe('backup validation and store reset separation (Review Focus #3)', () =>
     expect(store.getState().quickAccess).toEqual(DEFAULT_QUICK_ACCESS);
     expect(store.getState().todos).toEqual([]);
     expect(store.getState().notes).toBe('');
+  });
+
+  it('sanitizes tampered persisted storage data on loadAll', async () => {
+    const syncArea = createQuotaMemoryArea(8192);
+    const localArea = createQuotaMemoryArea();
+    await syncArea.set({
+      'quickAccess:meta': { count: 1 },
+      'quickAccess:0': [
+        { id: 'good', title: 'گیت‌هاب', url: 'https://github.com/' },
+        { id: 'xss', title: 'بدافزار', url: 'javascript:alert(1)' },
+      ],
+    });
+    await localArea.set({
+      wallpaper: 'data:image/svg+xml;base64,PHN2Zz4=',
+      weatherCache: { broken: true },
+    });
+
+    const storage = createStorageService({ sync: syncArea, local: localArea });
+    const loaded = await storage.loadAll();
+    expect(loaded.quickAccess).toEqual([{ id: 'good', title: 'گیت‌هاب', url: 'https://github.com/' }]);
+    expect(loaded.wallpaper).toBeNull();
+    expect(loaded.weatherCache).toBeNull();
+  });
+
+  it('serializes concurrent sharded writes and cleans leaked orphan keys', async () => {
+    const syncArea = createQuotaMemoryArea(8192);
+    const localArea = createQuotaMemoryArea();
+    // Seed a leaked orphan chunk beyond meta count
+    await syncArea.set({ 'todos:9': [{ id: 'orphan', text: 'stale', done: false, createdAt: 0 }] });
+
+    const storage = createStorageService({ sync: syncArea, local: localArea });
+    const text = 'متن فارسی نسبتاً طولانی برای تولید چند قطعه در حافظه همگام‌سازی '.repeat(2).trim();
+    const batch25: TodoItem[] = Array.from({ length: 25 }, (_, i) => ({
+      id: `t-${i}`,
+      text: `${i}-${text}`.slice(0, 180).trim(),
+      done: false,
+      createdAt: i,
+    }));
+    const batch2 = batch25.slice(0, 2);
+    const batch20 = batch25.slice(0, 20);
+
+    await storage.saveTodos(batch25);
+    // Fire shrink and immediate grow concurrently — final state must keep all 20 items cleanly
+    await Promise.all([storage.saveTodos(batch2), storage.saveTodos(batch20)]);
+    const loaded = await storage.loadAll();
+    expect(loaded.todos).toEqual(batch20);
+    expect(Object.keys(syncArea.dump())).not.toContain('todos:9');
+  });
+
+  it('rolls back store state and invokes onError when storage persistence fails', async () => {
+    const baseSync = createQuotaMemoryArea(8192);
+    let failWrites = false;
+    const failingSync: StorageAreaLike = {
+      get: (k) => baseSync.get(k),
+      remove: (k) => baseSync.remove(k),
+      async set(items) {
+        if (failWrites) throw new Error('QUOTA_BYTES quota exceeded');
+        return baseSync.set(items);
+      },
+    };
+    const errors: string[] = [];
+    const storage = createStorageService({ sync: failingSync, local: createQuotaMemoryArea() });
+    const store = createStore(storage, { onError: (msg) => errors.push(msg) });
+    await store.init();
+    const before = store.getState().todos;
+
+    failWrites = true;
+    const ok = await store.setTodos([{ id: 'x', text: 'fail me', done: false, createdAt: 1 }]);
+    expect(ok).toBe(false);
+    expect(store.getState().todos).toEqual(before);
+    expect(errors.length).toBe(1);
+  });
+
+  it('clears stale weatherCache when importBackup switches weatherCity', async () => {
+    const storage = createStorageService({
+      sync: createQuotaMemoryArea(8192),
+      local: createQuotaMemoryArea(),
+    });
+    const store = createStore(storage);
+    await store.init();
+    await store.setWeatherCache({
+      cityName: 'تهران',
+      latitude: 35.6892,
+      longitude: 51.389,
+      temperature: 10,
+      apparentTemperature: 9,
+      humidity: 40,
+      weatherCode: 0,
+      isDay: true,
+      tempMin: 4,
+      tempMax: 14,
+      fetchedAt: Date.now(),
+    });
+
+    const backup = store.exportBackup();
+    backup.settings.weatherCity = { name: 'شیراز', latitude: 29.5926, longitude: 52.5836 };
+    const res = await store.importBackup(backup);
+    expect(res.ok).toBe(true);
+    expect(store.getState().weatherCache).toBeNull();
   });
 });

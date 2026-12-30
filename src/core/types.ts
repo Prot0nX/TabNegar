@@ -112,7 +112,6 @@ export const DEFAULT_QUICK_ACCESS: QuickAccessItem[] = [
   { id: 'qa-youtube', title: 'یوتیوب', url: 'https://www.youtube.com/' },
   { id: 'qa-wikipedia', title: 'ویکی‌پدیا', url: 'https://fa.wikipedia.org/' },
   { id: 'qa-gmail', title: 'جیمیل', url: 'https://mail.google.com/' },
-  { id: 'qa-translate', title: 'مترجم گوگل', url: 'https://translate.google.com/' },
 ];
 
 export const VALID_THEMES: readonly ThemeMode[] = ['system', 'light', 'dark'];

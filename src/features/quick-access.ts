@@ -1,5 +1,6 @@
 import { getFaviconUrl } from '../core/chrome';
 import {
+  applyInstantMode,
   clear,
   el,
   enableDialogBackdropFallback,
@@ -22,7 +23,12 @@ function createMonogram(title: string, url: string): HTMLElement {
 export function mountQuickAccess(
   container: HTMLElement,
   store: Store
-): { openAddModal(): void; pinBookmark(title: string, url: string): boolean } {
+): {
+  openAddModal(): void;
+  closeModal(instant?: boolean): void;
+  isModalOpen(): boolean;
+  pinBookmark(title: string, url: string): Promise<boolean>;
+} {
   const section = el('section', {
     className: 'qa-section',
     attrs: { 'aria-label': 'دسترسی سریع' },
@@ -171,8 +177,8 @@ export function mountQuickAccess(
     if (!editingId) return;
     const next = store.getState().quickAccess.filter((x) => x.id !== editingId);
     modal.close();
-    await store.setQuickAccess(next);
-    showToast('از دسترسی سریع حذف شد');
+    const ok = await store.setQuickAccess(next);
+    if (ok) showToast('از دسترسی سریع حذف شد');
   });
 
   form.addEventListener('submit', async (ev) => {
@@ -199,8 +205,8 @@ export function mountQuickAccess(
         item.id === editingId ? { ...item, title, url: cleanUrl } : item
       );
       modal.close();
-      await store.setQuickAccess(updated);
-      showToast('تغییرات ذخیره شد');
+      const ok = await store.setQuickAccess(updated);
+      if (ok) showToast('تغییرات ذخیره شد');
     } else {
       if (current.length >= MAX_QUICK_ACCESS) {
         showFormError(`حداکثر ${MAX_QUICK_ACCESS} سایت در دسترسی سریع قابل نگهداری است.`);
@@ -208,11 +214,11 @@ export function mountQuickAccess(
       }
       const next: QuickAccessItem[] = [
         ...current,
-        { id: `qa-${Date.now().toString(36)}`, title, url: cleanUrl },
+        { id: `qa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, title, url: cleanUrl },
       ];
       modal.close();
-      await store.setQuickAccess(next);
-      showToast('به دسترسی سریع اضافه شد');
+      const ok = await store.setQuickAccess(next);
+      if (ok) showToast('به دسترسی سریع اضافه شد');
     }
   });
 
@@ -335,14 +341,27 @@ export function mountQuickAccess(
     }
   }
 
-  store.subscribe(render);
+  store.subscribe((_, changed) => {
+    if (changed === 'quickAccess' || changed === 'settings' || changed === 'all') {
+      render();
+    }
+  });
   render();
 
   return {
     openAddModal() {
+      applyInstantMode(modal, false);
       openModal();
     },
-    pinBookmark(title: string, rawUrl: string): boolean {
+    closeModal(instant = false) {
+      if (!modal.open) return;
+      applyInstantMode(modal, instant);
+      modal.close();
+    },
+    isModalOpen() {
+      return modal.open;
+    },
+    async pinBookmark(title: string, rawUrl: string): Promise<boolean> {
       const cleanUrl = sanitizeUrl(rawUrl);
       if (!cleanUrl) return false;
       const current = store.getState().quickAccess;
@@ -358,14 +377,14 @@ export function mountQuickAccess(
       const next: QuickAccessItem[] = [
         ...current,
         {
-          id: `qa-${Date.now().toString(36)}`,
+          id: `qa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
           title: title.trim().slice(0, 60) || new URL(cleanUrl).hostname,
           url: cleanUrl,
         },
       ];
-      void store.setQuickAccess(next);
-      showToast('به دسترسی سریع پین شد');
-      return true;
+      const ok = await store.setQuickAccess(next);
+      if (ok) showToast('به دسترسی سریع پین شد');
+      return ok;
     },
   };
 }

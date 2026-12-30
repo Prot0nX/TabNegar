@@ -1,4 +1,8 @@
-import { mergeSettings, validateBackupPayload } from './sanitize';
+import {
+  mergeSettings,
+  sanitizeWallpaperDataUrl,
+  validateBackupPayload,
+} from './sanitize';
 import type { StorageService } from './storage';
 import {
   DEFAULT_QUICK_ACCESS,
@@ -19,25 +23,41 @@ export interface AppState {
   weatherCache: WeatherCache | null;
 }
 
-export type StoreListener = (state: Readonly<AppState>) => void;
+export type StoreSlice =
+  | 'all'
+  | 'settings'
+  | 'quickAccess'
+  | 'todos'
+  | 'notes'
+  | 'wallpaper'
+  | 'weatherCache';
+
+export type StoreListener = (state: Readonly<AppState>, changed: StoreSlice) => void;
+
+export interface StoreOptions {
+  onError?: (message: string) => void;
+}
 
 export interface Store {
   getState(): Readonly<AppState>;
   subscribe(listener: StoreListener): () => void;
   init(): Promise<void>;
-  updateSettings(patch: Partial<Settings>): Promise<void>;
-  setQuickAccess(items: QuickAccessItem[]): Promise<void>;
-  setTodos(items: TodoItem[]): Promise<void>;
-  setNotes(notes: string): Promise<void>;
-  setWallpaper(dataUrl: string | null): Promise<void>;
-  setWeatherCache(cache: WeatherCache | null): Promise<void>;
+  syncExternal(): Promise<void>;
+  updateSettings(patch: Partial<Settings>): Promise<boolean>;
+  setQuickAccess(items: QuickAccessItem[]): Promise<boolean>;
+  setTodos(items: TodoItem[]): Promise<boolean>;
+  setNotes(notes: string): Promise<boolean>;
+  setWallpaper(dataUrl: string | null): Promise<boolean>;
+  setWeatherCache(cache: WeatherCache | null): Promise<boolean>;
   exportBackup(): BackupPayload;
   importBackup(raw: unknown): Promise<{ ok: true } | { ok: false; error: string }>;
-  resetAppearance(): Promise<void>;
-  resetAll(): Promise<void>;
+  resetAppearance(): Promise<boolean>;
+  resetAll(): Promise<boolean>;
 }
 
-export function createStore(storage: StorageService): Store {
+const SAVE_ERROR_MSG = 'ذخیره‌سازی انجام نشد؛ ممکن است ظرفیت همگام‌سازی مرورگر پر شده باشد.';
+
+export function createStore(storage: StorageService, options?: StoreOptions): Store {
   let state: AppState = {
     settings: structuredClone(DEFAULT_SETTINGS),
     quickAccess: structuredClone(DEFAULT_QUICK_ACCESS),
@@ -49,9 +69,28 @@ export function createStore(storage: StorageService): Store {
 
   const listeners = new Set<StoreListener>();
 
-  function emit(): void {
+  function emit(changed: StoreSlice): void {
     for (const listener of listeners) {
-      listener(state);
+      listener(state, changed);
+    }
+  }
+
+  async function commitWithRollback(
+    next: AppState,
+    changed: StoreSlice,
+    persist: () => Promise<void>
+  ): Promise<boolean> {
+    const prev = state;
+    state = next;
+    emit(changed);
+    try {
+      await persist();
+      return true;
+    } catch {
+      state = prev;
+      emit(changed);
+      options?.onError?.(SAVE_ERROR_MSG);
+      return false;
     }
   }
 
@@ -71,11 +110,20 @@ export function createStore(storage: StorageService): Store {
       const loaded = await storage.loadAll();
       state = loaded;
       storage.syncThemeMirror(state.settings.theme, state.settings.accent);
-      emit();
+      emit('all');
+    },
+
+    async syncExternal() {
+      if (storage.isLocalWriteActive()) return;
+      const loaded = await storage.loadAll();
+      if (JSON.stringify(loaded) === JSON.stringify(state)) return;
+      state = loaded;
+      storage.syncThemeMirror(state.settings.theme, state.settings.accent);
+      emit('all');
     },
 
     async updateSettings(patch) {
-      const next = mergeSettings({
+      const nextSettings = mergeSettings({
         ...state.settings,
         ...patch,
         background: {
@@ -88,39 +136,56 @@ export function createStore(storage: StorageService): Store {
         },
         weatherCity: patch.weatherCity ?? state.settings.weatherCity,
       });
-      state = { ...state, settings: next };
-      emit();
-      await storage.saveSettings(next);
+      return commitWithRollback(
+        { ...state, settings: nextSettings },
+        'settings',
+        () => storage.saveSettings(nextSettings)
+      );
     },
 
     async setQuickAccess(items) {
-      state = { ...state, quickAccess: items };
-      emit();
-      await storage.saveQuickAccess(items);
+      return commitWithRollback(
+        { ...state, quickAccess: items },
+        'quickAccess',
+        () => storage.saveQuickAccess(items)
+      );
     },
 
     async setTodos(items) {
-      state = { ...state, todos: items };
-      emit();
-      await storage.saveTodos(items);
+      return commitWithRollback(
+        { ...state, todos: items },
+        'todos',
+        () => storage.saveTodos(items)
+      );
     },
 
     async setNotes(notes) {
-      state = { ...state, notes };
-      emit();
-      await storage.saveNotes(notes);
+      return commitWithRollback(
+        { ...state, notes },
+        'notes',
+        () => storage.saveNotes(notes)
+      );
     },
 
     async setWallpaper(dataUrl) {
-      state = { ...state, wallpaper: dataUrl };
-      emit();
-      await storage.saveWallpaper(dataUrl);
+      const clean = dataUrl === null ? null : sanitizeWallpaperDataUrl(dataUrl);
+      if (dataUrl !== null && clean === null) {
+        options?.onError?.('فرمت تصویر پس‌زمینه معتبر نیست.');
+        return false;
+      }
+      return commitWithRollback(
+        { ...state, wallpaper: clean },
+        'wallpaper',
+        () => storage.saveWallpaper(clean)
+      );
     },
 
     async setWeatherCache(cache) {
-      state = { ...state, weatherCache: cache };
-      emit();
-      await storage.saveWeatherCache(cache);
+      return commitWithRollback(
+        { ...state, weatherCache: cache },
+        'weatherCache',
+        () => storage.saveWeatherCache(cache)
+      );
     },
 
     exportBackup(): BackupPayload {
@@ -141,48 +206,54 @@ export function createStore(storage: StorageService): Store {
         return result;
       }
       const { settings, quickAccess, todos, notes } = result.data;
-      state = {
-        ...state,
-        settings,
-        quickAccess,
-        todos,
-        notes,
-      };
-      emit();
-      await Promise.all([
-        storage.saveSettings(settings),
-        storage.saveQuickAccess(quickAccess),
-        storage.saveTodos(todos),
-        storage.saveNotes(notes),
-      ]);
-      return { ok: true };
+      const cityChanged =
+        state.weatherCache !== null &&
+        (state.weatherCache.cityName !== settings.weatherCity.name ||
+          Math.abs(state.weatherCache.latitude - settings.weatherCity.latitude) > 0.02 ||
+          Math.abs(state.weatherCache.longitude - settings.weatherCity.longitude) > 0.02);
+
+      const nextWeatherCache = cityChanged ? null : state.weatherCache;
+      const ok = await commitWithRollback(
+        { ...state, settings, quickAccess, todos, notes, weatherCache: nextWeatherCache },
+        'all',
+        async () => {
+          const ops: Array<Promise<void>> = [
+            storage.saveSettings(settings),
+            storage.saveQuickAccess(quickAccess),
+            storage.saveTodos(todos),
+            storage.saveNotes(notes),
+          ];
+          if (cityChanged) ops.push(storage.saveWeatherCache(null));
+          await Promise.all(ops);
+        }
+      );
+      return ok ? { ok: true } : { ok: false, error: SAVE_ERROR_MSG };
     },
 
     async resetAppearance() {
       const freshSettings = structuredClone(DEFAULT_SETTINGS);
-      state = {
-        ...state,
-        settings: freshSettings,
-        wallpaper: null,
-        weatherCache: null,
-      };
-      emit();
-      await storage.clearAppearance();
+      return commitWithRollback(
+        { ...state, settings: freshSettings, wallpaper: null, weatherCache: null },
+        'all',
+        () => storage.clearAppearance()
+      );
     },
 
     async resetAll() {
       const freshSettings = structuredClone(DEFAULT_SETTINGS);
       const freshQuickAccess = structuredClone(DEFAULT_QUICK_ACCESS);
-      state = {
-        settings: freshSettings,
-        quickAccess: freshQuickAccess,
-        todos: [],
-        notes: '',
-        wallpaper: null,
-        weatherCache: null,
-      };
-      emit();
-      await storage.clearAll();
+      return commitWithRollback(
+        {
+          settings: freshSettings,
+          quickAccess: freshQuickAccess,
+          todos: [],
+          notes: '',
+          wallpaper: null,
+          weatherCache: null,
+        },
+        'all',
+        () => storage.clearAll()
+      );
     },
   };
 }

@@ -1,4 +1,10 @@
-import { mergeSettings } from './sanitize';
+import {
+  mergeSettings,
+  sanitizeQuickAccessList,
+  sanitizeTodoList,
+  sanitizeWallpaperDataUrl,
+  sanitizeWeatherCache,
+} from './sanitize';
 import {
   DEFAULT_QUICK_ACCESS,
   DEFAULT_SETTINGS,
@@ -38,6 +44,7 @@ export interface StorageService {
   clearAppearance(): Promise<void>;
   clearAll(): Promise<void>;
   syncThemeMirror(theme: ThemeMode, accent: AccentId): void;
+  isLocalWriteActive(): boolean;
 }
 
 const encoder = new TextEncoder();
@@ -55,9 +62,12 @@ export function packShardedCollection<T>(
   let current: T[] = [];
 
   for (const item of items) {
+    const singleKey = `${prefix}:${chunks.length}`;
+    if (utf8Bytes(singleKey + JSON.stringify([item])) > maxChunkBytes) {
+      throw new Error(`Item exceeds sync chunk limit for ${prefix}`);
+    }
     const candidate = [...current, item];
-    const key = `${prefix}:${chunks.length}`;
-    const size = utf8Bytes(key + JSON.stringify(candidate));
+    const size = utf8Bytes(singleKey + JSON.stringify(candidate));
 
     if (current.length > 0 && size > maxChunkBytes) {
       chunks.push(current);
@@ -96,7 +106,6 @@ export function unpackShardedCollection<T>(
     return out;
   }
 
-  // Fallback for legacy non-sharded array
   if (Array.isArray(raw[prefix])) {
     return raw[prefix] as T[];
   }
@@ -176,33 +185,52 @@ function resolveDefaultAreas(): { sync: StorageAreaLike; local: StorageAreaLike 
   };
 }
 
-async function saveSharded<T>(area: StorageAreaLike, prefix: string, items: T[]): Promise<void> {
-  const existing = await area.get(`${prefix}:meta`);
-  const prevMeta = existing[`${prefix}:meta`] as { count?: unknown } | undefined;
-  const prevCount =
-    prevMeta && typeof prevMeta.count === 'number' && Number.isInteger(prevMeta.count)
-      ? prevMeta.count
-      : 0;
-
-  const packed = packShardedCollection(prefix, items);
-  const newCount = (packed[`${prefix}:meta`] as { count: number }).count;
-
-  await area.set(packed);
-
-  if (prevCount > newCount) {
-    const staleKeys: string[] = [];
-    for (let i = newCount; i < prevCount; i++) {
-      staleKeys.push(`${prefix}:${i}`);
-    }
-    await area.remove(staleKeys);
-  }
-}
-
 export function createStorageService(areas?: {
   sync: StorageAreaLike;
   local: StorageAreaLike;
 }): StorageService {
   const { sync, local } = areas ?? resolveDefaultAreas();
+  const queues = new Map<string, Promise<unknown>>();
+  let inFlightWrites = 0;
+  let lastWriteFinishedAt = 0;
+
+  function enqueue<T>(channel: string, task: () => Promise<T>): Promise<T> {
+    const prev = queues.get(channel) ?? Promise.resolve();
+    const run = async (): Promise<T> => {
+      inFlightWrites += 1;
+      try {
+        return await task();
+      } finally {
+        inFlightWrites = Math.max(0, inFlightWrites - 1);
+        lastWriteFinishedAt = Date.now();
+      }
+    };
+    const next = prev.then(run, run);
+    queues.set(channel, next.catch(() => {}));
+    return next;
+  }
+
+  async function saveSharded<T>(prefix: string, items: T[]): Promise<void> {
+    return enqueue(`sync:${prefix}`, async () => {
+      const existingAll = await sync.get(null);
+      const packed = packShardedCollection(prefix, items);
+      const newCount = (packed[`${prefix}:meta`] as { count: number }).count;
+
+      await sync.set(packed);
+
+      const chunkRe = new RegExp(`^${prefix}:(\\d+)$`);
+      const staleKeys: string[] = [];
+      for (const k of Object.keys(existingAll)) {
+        const m = chunkRe.exec(k);
+        if (m && Number(m[1]) >= newCount) {
+          staleKeys.push(k);
+        }
+      }
+      if (staleKeys.length > 0) {
+        await sync.remove(staleKeys);
+      }
+    });
+  }
 
   function syncThemeMirror(theme: ThemeMode, accent: AccentId): void {
     try {
@@ -221,61 +249,65 @@ export function createStorageService(areas?: {
 
   return {
     async loadAll(): Promise<LoadedStorageData> {
-      const [syncAll, localAll] = await Promise.all([sync.get(null), local.get(['notes', 'wallpaper', 'weatherCache'])]);
+      const [syncAll, localAll] = await Promise.all([
+        sync.get(null),
+        local.get(['notes', 'wallpaper', 'weatherCache']),
+      ]);
 
       const settings = mergeSettings(syncAll.settings);
-      const quickAccess =
-        unpackShardedCollection<QuickAccessItem>('quickAccess', syncAll) ??
-        structuredClone(DEFAULT_QUICK_ACCESS);
-      const todos = unpackShardedCollection<TodoItem>('todos', syncAll) ?? [];
+      const rawQa = unpackShardedCollection<unknown>('quickAccess', syncAll);
+      const quickAccess = rawQa
+        ? (sanitizeQuickAccessList(rawQa) ?? structuredClone(DEFAULT_QUICK_ACCESS))
+        : structuredClone(DEFAULT_QUICK_ACCESS);
+      const rawTodos = unpackShardedCollection<unknown>('todos', syncAll);
+      const todos = rawTodos ? (sanitizeTodoList(rawTodos) ?? []) : [];
       const notes = typeof localAll.notes === 'string' ? localAll.notes : '';
-      const wallpaper = typeof localAll.wallpaper === 'string' ? localAll.wallpaper : null;
-      const weatherCache =
-        localAll.weatherCache && typeof localAll.weatherCache === 'object'
-          ? (localAll.weatherCache as WeatherCache)
-          : null;
+      const wallpaper = sanitizeWallpaperDataUrl(localAll.wallpaper);
+      const weatherCache = sanitizeWeatherCache(localAll.weatherCache);
 
       return { settings, quickAccess, todos, notes, wallpaper, weatherCache };
     },
 
     async saveSettings(settings: Settings): Promise<void> {
-      await sync.set({ settings });
-      syncThemeMirror(settings.theme, settings.accent);
+      await enqueue('sync:settings', async () => {
+        await sync.set({ settings });
+        syncThemeMirror(settings.theme, settings.accent);
+      });
     },
 
     async saveQuickAccess(items: QuickAccessItem[]): Promise<void> {
-      await saveSharded(sync, 'quickAccess', items);
+      await saveSharded('quickAccess', items);
     },
 
     async saveTodos(items: TodoItem[]): Promise<void> {
-      await saveSharded(sync, 'todos', items);
+      await saveSharded('todos', items);
     },
 
     async saveNotes(notes: string): Promise<void> {
-      await local.set({ notes });
+      await enqueue('local:notes', () => local.set({ notes }));
     },
 
     async saveWallpaper(dataUrl: string | null): Promise<void> {
-      if (dataUrl === null) {
-        await local.remove('wallpaper');
-      } else {
-        await local.set({ wallpaper: dataUrl });
+      const clean = dataUrl === null ? null : sanitizeWallpaperDataUrl(dataUrl);
+      if (dataUrl !== null && clean === null) {
+        throw new Error('فرمت تصویر پس‌زمینه معتبر نیست.');
       }
+      await enqueue('local:wallpaper', () =>
+        clean === null ? local.remove('wallpaper') : local.set({ wallpaper: clean })
+      );
     },
 
     async saveWeatherCache(cache: WeatherCache | null): Promise<void> {
-      if (cache === null) {
-        await local.remove('weatherCache');
-      } else {
-        await local.set({ weatherCache: cache });
-      }
+      await enqueue('local:weatherCache', () =>
+        cache === null ? local.remove('weatherCache') : local.set({ weatherCache: cache })
+      );
     },
 
     async clearAppearance(): Promise<void> {
       const fresh = structuredClone(DEFAULT_SETTINGS);
       await Promise.all([
-        sync.set({ settings: fresh }),
-        local.remove(['wallpaper', 'weatherCache']),
+        enqueue('sync:settings', () => sync.set({ settings: fresh })),
+        enqueue('local:wallpaper', () => local.remove(['wallpaper', 'weatherCache'])),
       ]);
       syncThemeMirror(fresh.theme, fresh.accent);
     },
@@ -284,14 +316,18 @@ export function createStorageService(areas?: {
       const freshSettings = structuredClone(DEFAULT_SETTINGS);
       const freshQuickAccess = structuredClone(DEFAULT_QUICK_ACCESS);
       await Promise.all([
-        sync.set({ settings: freshSettings }),
-        saveSharded(sync, 'quickAccess', freshQuickAccess),
-        saveSharded(sync, 'todos', []),
-        local.remove(['notes', 'wallpaper', 'weatherCache']),
+        enqueue('sync:settings', () => sync.set({ settings: freshSettings })),
+        saveSharded('quickAccess', freshQuickAccess),
+        saveSharded('todos', []),
+        enqueue('local:notes', () => local.remove(['notes', 'wallpaper', 'weatherCache'])),
       ]);
       syncThemeMirror(freshSettings.theme, freshSettings.accent);
     },
 
     syncThemeMirror,
+
+    isLocalWriteActive(): boolean {
+      return inFlightWrites > 0 || Date.now() - lastWriteFinishedAt < 350;
+    },
   };
 }

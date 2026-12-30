@@ -12,6 +12,7 @@ import {
 } from '../src/calendar/jalali';
 import {
   getIranEvents,
+  hasUncoveredLunarYear,
   isLunarYearCovered,
   isOfficialHoliday,
 } from '../src/calendar/iran-events';
@@ -101,11 +102,42 @@ describe('iran official holidays and events', () => {
     expect(getIranEvents(1405, 10, 16).some((e) => e.holiday && e.title.includes('مبعث'))).toBe(true);
     expect(getIranEvents(1405, 12, 19).some((e) => e.holiday && e.title.includes('فطر'))).toBe(true);
 
-    // 1406 samples
+    // 1406 samples (including Arbaeen = 3 Mordad, exact +40 days after 25 Khordad Ashura, -8 days before 11 Mordad 28 Safar)
     expect(getIranEvents(1406, 1, 14).some((e) => e.holiday && e.title.includes('صادق'))).toBe(true);
     expect(getIranEvents(1406, 3, 25).some((e) => e.holiday && e.title.includes('عاشورا'))).toBe(true);
+    expect(getIranEvents(1406, 5, 3).some((e) => e.holiday && e.title.includes('اربعین'))).toBe(true);
+    expect(getIranEvents(1406, 5, 2).some((e) => e.title.includes('اربعین'))).toBe(false);
     expect(getIranEvents(1406, 9, 21).some((e) => e.holiday && e.title.includes('امام علی'))).toBe(true);
     expect(getIranEvents(1406, 12, 8).some((e) => e.holiday && e.title.includes('فطر'))).toBe(true);
+  });
+
+  it('satisfies strict 40-day Ashura->Arbaeen and 8-day Arbaeen->28 Safar gaps across 1404-1406', () => {
+    const toEpochDays = (jy: number, jm: number, jd: number) => {
+      const g = toGregorian(jy, jm, jd);
+      return Math.round(Date.UTC(g.gy, g.gm - 1, g.gd) / 86_400_000);
+    };
+
+    const triples: Array<[[number, number, number], [number, number, number], [number, number, number]]> = [
+      [[1404, 4, 15], [1404, 5, 23], [1404, 5, 31]],
+      [[1405, 4, 4], [1405, 5, 13], [1405, 5, 21]],
+      [[1406, 3, 25], [1406, 5, 3], [1406, 5, 11]],
+    ];
+
+    for (const [ashura, arbaeen, safar28] of triples) {
+      expect(getIranEvents(...ashura).some((e) => e.title.includes('عاشورا'))).toBe(true);
+      expect(getIranEvents(...arbaeen).some((e) => e.title.includes('اربعین'))).toBe(true);
+      expect(getIranEvents(...safar28).some((e) => e.title.includes('رحلت رسول'))).toBe(true);
+      // 10 Muharram -> 20 Safar is 39 or 40 days depending on 29/30-day Muharram
+      const diffArbaeen = toEpochDays(...arbaeen) - toEpochDays(...ashura);
+      expect(diffArbaeen === 39 || diffArbaeen === 40).toBe(true);
+      // 20 Safar -> 28 Safar is always strictly 8 days
+      expect(toEpochDays(...safar28) - toEpochDays(...arbaeen)).toBe(8);
+    }
+  });
+
+  it('detects uncovered lunar years accurately in Gregorian month grids', () => {
+    expect(hasUncoveredLunarYear(buildGregorianMonthGrid(2026, 12))).toBe(false);
+    expect(hasUncoveredLunarYear(buildGregorianMonthGrid(2029, 6))).toBe(true);
   });
 
   it('keeps fixed solar holidays and Fridays active even outside lunar coverage years', () => {

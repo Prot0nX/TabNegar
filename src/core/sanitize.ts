@@ -11,15 +11,25 @@ import {
   type QuickAccessItem,
   type Settings,
   type TodoItem,
+  type WeatherCache,
 } from './types';
 
 export const MAX_QUICK_ACCESS = 60;
 export const MAX_TODOS = 100;
 export const MAX_TODO_LENGTH = 200;
 export const MAX_NOTES_LENGTH = 100_000;
+export const MAX_URL_UTF8_BYTES = 2048;
 
+const encoder = new TextEncoder();
 const EXPLICIT_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 const BARE_HOST_RE = /^(localhost(:\d+)?|([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(:\d+)?)(\/[^\s]*)?$/;
+const WALLPAPER_DATA_URL_RE = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/=]+$/;
+
+export function sanitizeWallpaperDataUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  if (raw.length > 2_500_000) return null;
+  return WALLPAPER_DATA_URL_RE.test(raw) ? raw : null;
+}
 
 export function sanitizeUrl(raw: string): string | null {
   const trimmed = raw.trim();
@@ -42,6 +52,9 @@ export function sanitizeUrl(raw: string): string | null {
       return null;
     }
     if (!parsed.hostname || (!parsed.hostname.includes('.') && parsed.hostname !== 'localhost')) {
+      return null;
+    }
+    if (encoder.encode(parsed.href).length > MAX_URL_UTF8_BYTES) {
       return null;
     }
     return parsed.href;
@@ -120,6 +133,76 @@ export function mergeSettings(raw: unknown): Settings {
       : DEFAULT_SETTINGS.numerals,
     quickAccessColumns: clamp(raw.quickAccessColumns as number, 4, 8, DEFAULT_SETTINGS.quickAccessColumns),
     weatherCity: sanitizeCity(raw.weatherCity),
+  };
+}
+
+export function sanitizeQuickAccessList(raw: unknown): QuickAccessItem[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: QuickAccessItem[] = [];
+  const seenIds = new Set<string>();
+  for (const item of raw.slice(0, MAX_QUICK_ACCESS)) {
+    if (!isRecord(item) || typeof item.title !== 'string' || typeof item.url !== 'string') continue;
+    const cleanUrl = sanitizeUrl(item.url);
+    const title = item.title.trim().slice(0, 60);
+    if (!cleanUrl || !title) continue;
+    let id = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 48) : `qa-${out.length}`;
+    if (seenIds.has(id)) id = `${id}-${out.length}`;
+    seenIds.add(id);
+    out.push({ id, title, url: cleanUrl });
+  }
+  return out;
+}
+
+export function sanitizeTodoList(raw: unknown): TodoItem[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: TodoItem[] = [];
+  const seenIds = new Set<string>();
+  for (const item of raw.slice(0, MAX_TODOS)) {
+    if (!isRecord(item) || typeof item.text !== 'string' || typeof item.done !== 'boolean') continue;
+    const text = item.text.trim().slice(0, MAX_TODO_LENGTH);
+    if (!text) continue;
+    let id = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 48) : `td-${out.length}`;
+    if (seenIds.has(id)) id = `${id}-${out.length}`;
+    seenIds.add(id);
+    const createdAt = typeof item.createdAt === 'number' && Number.isFinite(item.createdAt) ? item.createdAt : Date.now();
+    out.push({ id, text, done: item.done, createdAt });
+  }
+  return out;
+}
+
+export function sanitizeWeatherCache(raw: unknown): WeatherCache | null {
+  if (!isRecord(raw)) return null;
+  const numFields = [
+    raw.latitude,
+    raw.longitude,
+    raw.temperature,
+    raw.apparentTemperature,
+    raw.humidity,
+    raw.weatherCode,
+    raw.tempMin,
+    raw.tempMax,
+    raw.fetchedAt,
+  ];
+  if (
+    typeof raw.cityName !== 'string' ||
+    !raw.cityName.trim() ||
+    typeof raw.isDay !== 'boolean' ||
+    numFields.some((n) => typeof n !== 'number' || !Number.isFinite(n))
+  ) {
+    return null;
+  }
+  return {
+    cityName: raw.cityName.trim().slice(0, 60),
+    latitude: raw.latitude as number,
+    longitude: raw.longitude as number,
+    temperature: raw.temperature as number,
+    apparentTemperature: raw.apparentTemperature as number,
+    humidity: raw.humidity as number,
+    weatherCode: raw.weatherCode as number,
+    isDay: raw.isDay,
+    tempMin: raw.tempMin as number,
+    tempMax: raw.tempMax as number,
+    fetchedAt: raw.fetchedAt as number,
   };
 }
 
