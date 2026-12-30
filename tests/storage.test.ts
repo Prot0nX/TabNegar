@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest';
+import {
+  looksLikeUrl,
+  sanitizeUrl,
+  validateBackupPayload,
+} from '../src/core/sanitize';
+import {
+  SYNC_CHUNK_MAX_BYTES,
+  createStorageService,
+  packShardedCollection,
+  unpackShardedCollection,
+  type StorageAreaLike,
+} from '../src/core/storage';
+import { createStore } from '../src/core/store';
+import {
+  DEFAULT_QUICK_ACCESS,
+  DEFAULT_SETTINGS,
+  type QuickAccessItem,
+  type TodoItem,
+} from '../src/core/types';
+
+function createQuotaMemoryArea(maxBytesPerItem?: number): StorageAreaLike & {
+  dump(): Record<string, unknown>;
+} {
+  const data = new Map<string, unknown>();
+  const encoder = new TextEncoder();
+
+  return {
+    async get(keys) {
+      const result: Record<string, unknown> = {};
+      if (keys === null || keys === undefined) {
+        for (const [k, v] of data.entries()) result[k] = structuredClone(v);
+        return result;
+      }
+      const list = Array.isArray(keys) ? keys : [keys];
+      for (const k of list) {
+        if (data.has(k)) result[k] = structuredClone(data.get(k));
+      }
+      return result;
+    },
+    async set(items) {
+      for (const [k, v] of Object.entries(items)) {
+        if (maxBytesPerItem !== undefined) {
+          const size = encoder.encode(k + JSON.stringify(v)).length;
+          if (size > maxBytesPerItem) {
+            throw new Error(`QUOTA_BYTES_PER_ITEM quota exceeded for key ${k} (${size} bytes)`);
+          }
+        }
+        data.set(k, structuredClone(v));
+      }
+    },
+    async remove(keys) {
+      const list = Array.isArray(keys) ? keys : [keys];
+      for (const k of list) data.delete(k);
+    },
+    dump() {
+      return Object.fromEntries(data.entries());
+    },
+  };
+}
+
+describe('URL sanitization and detection (Review Focus #3)', () => {
+  it('allows valid http/https URLs and auto-prepends https://', () => {
+    expect(sanitizeUrl('github.com')).toBe('https://github.com/');
+    expect(sanitizeUrl('https://example.com/path?a=1')).toBe('https://example.com/path?a=1');
+    expect(sanitizeUrl('http://localhost:3000/test')).toBe('http://localhost:3000/test');
+  });
+
+  it('rejects javascript:, data:, file:, and invalid inputs', () => {
+    expect(sanitizeUrl('javascript:alert(1)')).toBeNull();
+    expect(sanitizeUrl('JAVASCRIPT:void(0)')).toBeNull();
+    expect(sanitizeUrl('data:text/html,<script>alert(1)</script>')).toBeNull();
+    expect(sanitizeUrl('file:///etc/passwd')).toBeNull();
+    expect(sanitizeUrl('   ')).toBeNull();
+    expect(sanitizeUrl('not a url with spaces')).toBeNull();
+  });
+
+  it('distinguishes URL-like inputs from search queries', () => {
+    expect(looksLikeUrl('github.com')).toBe(true);
+    expect(looksLikeUrl('https://fa.wikipedia.org/wiki/ایران')).toBe(true);
+    expect(looksLikeUrl('sub.domain.ir/page')).toBe(true);
+    expect(looksLikeUrl('تقویم ۱۴۰۵')).toBe(false);
+    expect(looksLikeUrl('hello world')).toBe(false);
+  });
+});
+
+describe('sharded sync storage and quota safety (Review Focus #1)', () => {
+  it('shards 100 long Persian todos under 6500 UTF-8 bytes per key and cleans orphan chunks on shrink', async () => {
+    const syncArea = createQuotaMemoryArea(8192);
+    const localArea = createQuotaMemoryArea();
+    const storage = createStorageService({ sync: syncArea, local: localArea });
+    const encoder = new TextEncoder();
+
+    const persianText = 'یادداشت بسیار طولانی فارسی برای بررسی تقسیم‌بندی خودکار در حافظه همگام‌سازی کروم '.repeat(2);
+    const manyTodos: TodoItem[] = Array.from({ length: 100 }, (_, i) => ({
+      id: `todo-${i}`,
+      text: `${i + 1}: ${persianText}`.slice(0, 195),
+      done: i % 3 === 0,
+      createdAt: 1700000000000 + i,
+    }));
+
+    const packed = packShardedCollection('todos', manyTodos);
+    for (const [key, val] of Object.entries(packed)) {
+      const byteLen = encoder.encode(key + JSON.stringify(val)).length;
+      expect(byteLen).toBeLessThanOrEqual(SYNC_CHUNK_MAX_BYTES + 200);
+      expect(byteLen).toBeLessThan(8192);
+    }
+
+    await storage.saveTodos(manyTodos);
+    const loaded = await storage.loadAll();
+    expect(loaded.todos).toEqual(manyTodos);
+
+    const chunkCountBefore = Object.keys(syncArea.dump()).filter((k) =>
+      k.startsWith('todos:')
+    ).length;
+    expect(chunkCountBefore).toBeGreaterThan(3);
+
+    // Shrink to 2 items and verify stale tail keys are deleted
+    const twoTodos = manyTodos.slice(0, 2);
+    await storage.saveTodos(twoTodos);
+    const keysAfter = Object.keys(syncArea.dump()).filter((k) => k.startsWith('todos:'));
+    expect(keysAfter).toEqual(['todos:meta', 'todos:0']);
+
+    const loadedShrunk = await storage.loadAll();
+    expect(loadedShrunk.todos).toEqual(twoTodos);
+  });
+
+  it('shards 60 quick-access items with long percent-encoded URLs safely', async () => {
+    const syncArea = createQuotaMemoryArea(8192);
+    const localArea = createQuotaMemoryArea();
+    const storage = createStorageService({ sync: syncArea, local: localArea });
+
+    const manySites: QuickAccessItem[] = Array.from({ length: 60 }, (_, i) => ({
+      id: `qa-${i}`,
+      title: `سایت پرکاربرد فارسی شماره ${i + 1}`,
+      url: `https://example.com/${encodeURIComponent('مسیر-طولانی-فارسی-برای-تست-سقف-بایت')}/${i}?ref=tabnegar`,
+    }));
+
+    await storage.saveQuickAccess(manySites);
+    const loaded = await storage.loadAll();
+    expect(loaded.quickAccess).toEqual(manySites);
+    expect(unpackShardedCollection('quickAccess', syncArea.dump())).toEqual(manySites);
+  });
+});
+
+describe('backup validation and store reset separation (Review Focus #3)', () => {
+  it('rejects malformed payloads and dangerous URLs without mutating existing store state', async () => {
+    const badSchema = validateBackupPayload({ app: 'other', schemaVersion: 1 });
+    expect(badSchema.ok).toBe(false);
+
+    const badUrl = validateBackupPayload({
+      app: 'tabnegar',
+      schemaVersion: 1,
+      exportedAt: '2026-12-30T10:00:00Z',
+      settings: DEFAULT_SETTINGS,
+      quickAccess: [{ id: 'x', title: 'XSS', url: 'javascript:alert(1)' }],
+      todos: [],
+      notes: '',
+    });
+    expect(badUrl.ok).toBe(false);
+
+    const storage = createStorageService({
+      sync: createQuotaMemoryArea(8192),
+      local: createQuotaMemoryArea(),
+    });
+    const store = createStore(storage);
+    await store.init();
+    await store.setNotes('یادداشت مهم من');
+
+    const res = await store.importBackup({ app: 'wrong' });
+    expect(res.ok).toBe(false);
+    expect(store.getState().notes).toBe('یادداشت مهم من');
+  });
+
+  it('resetAppearance preserves user data while resetAll performs a clean factory reset', async () => {
+    const storage = createStorageService({
+      sync: createQuotaMemoryArea(8192),
+      local: createQuotaMemoryArea(),
+    });
+    const store = createStore(storage);
+    await store.init();
+
+    await store.updateSettings({ theme: 'dark', accent: 'rose', userName: 'مهدی' });
+    await store.setWallpaper('data:image/webp;base64,AAAA');
+    await store.setQuickAccess([{ id: 'custom-1', title: 'سایت من', url: 'https://my.site/' }]);
+    await store.setTodos([{ id: 't1', text: 'کار مهم', done: false, createdAt: 1 }]);
+    await store.setNotes('یادداشت ماندگار');
+
+    await store.resetAppearance();
+    expect(store.getState().settings.theme).toBe('system');
+    expect(store.getState().settings.accent).toBe('cobalt');
+    expect(store.getState().wallpaper).toBeNull();
+    // Preserved!
+    expect(store.getState().quickAccess).toHaveLength(1);
+    expect(store.getState().todos).toHaveLength(1);
+    expect(store.getState().notes).toBe('یادداشت ماندگار');
+
+    await store.resetAll();
+    expect(store.getState().quickAccess).toEqual(DEFAULT_QUICK_ACCESS);
+    expect(store.getState().todos).toEqual([]);
+    expect(store.getState().notes).toBe('');
+  });
+});
