@@ -2,21 +2,24 @@ import {
   applyInstantMode,
   attachSegmentedPill,
   clear,
+  clearInstantAfterFrame,
   el,
   enableDialogBackdropFallback,
 } from '../core/dom';
 import { icon } from '../core/icons';
 import { formatDigits, pad2 } from '../core/numerals';
+import { MAX_SPACES } from '../core/sanitize';
 import type { Store } from '../core/store';
 import { showToast } from '../core/toast';
-import type {
-  AccentId,
-  BackgroundKind,
-  CityLocation,
-  GradientPreset,
-  MotionMode,
-  NumeralSystem,
-  ThemeMode,
+import {
+  DEFAULT_SPACE_ID,
+  type AccentId,
+  type BackgroundKind,
+  type CityLocation,
+  type GradientPreset,
+  type MotionMode,
+  type NumeralSystem,
+  type ThemeMode,
 } from '../core/types';
 import { searchCitiesWithSuggestions } from './weather';
 import {
@@ -49,8 +52,9 @@ const GRADIENT_OPTIONS: Array<{ id: GradientPreset; label: string; preview: stri
 async function compressWallpaperImage(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
   try {
-    const maxWidth = 1920;
-    const scale = bitmap.width > maxWidth ? maxWidth / bitmap.width : 1;
+    const maxDim = 1920;
+    const largest = Math.max(bitmap.width, bitmap.height);
+    const scale = largest > maxDim ? maxDim / largest : 1;
     const width = Math.max(1, Math.round(bitmap.width * scale));
     const height = Math.max(1, Math.round(bitmap.height * scale));
 
@@ -553,6 +557,9 @@ export function mountSettingsDrawer(
         void store.updateSettings({ visibility: { ...settings.visibility, weather: v } });
         if (v) onWeatherCityChanged();
       }),
+      makeSwitchRow('sw-timer', 'نمایش تایمر تمرکز', settings.visibility.timer, (v) =>
+        void store.updateSettings({ visibility: { ...settings.visibility, timer: v } })
+      ),
       el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'فرمت ساعت' }), clockFormatSeg),
       makeSwitchRow('sw-seconds', 'نمایش ثانیه در ساعت', settings.showSeconds, (v) =>
         void store.updateSettings({ showSeconds: v })
@@ -571,6 +578,100 @@ export function mountSettingsDrawer(
         nameInput
       )
     );
+
+    // Quick Access Spaces manager inside Display section
+    const spacesRow = el('div', { className: 'spaces-tags-row' });
+    for (const sp of settings.quickAccessSpaces) {
+      const canRemove = settings.quickAccessSpaces.length > 1 && sp.id !== DEFAULT_SPACE_ID;
+      spacesRow.appendChild(
+        el(
+          'span',
+          { className: 'space-tag' },
+          el('span', { text: sp.name }),
+          canRemove
+            ? el(
+                'button',
+                {
+                  className: 'space-tag-del',
+                  type: 'button',
+                  attrs: { 'aria-label': `حذف فضای ${sp.name}` },
+                  on: {
+                    click: async () => {
+                      const remainingSpaces = store
+                        .getState()
+                        .settings.quickAccessSpaces.filter((s) => s.id !== sp.id);
+                      const fallbackId = remainingSpaces[0]?.id ?? DEFAULT_SPACE_ID;
+                      const reassignedQa = store.getState().quickAccess.map((item) =>
+                        item.spaceId === sp.id ? { ...item, spaceId: fallbackId } : item
+                      );
+                      await store.setQuickAccess(reassignedQa);
+                      await store.updateSettings({
+                        quickAccessSpaces: remainingSpaces,
+                        activeSpaceId:
+                          store.getState().settings.activeSpaceId === sp.id
+                            ? fallbackId
+                            : store.getState().settings.activeSpaceId,
+                      });
+                      showToast(`فضای «${sp.name}» حذف و سایت‌هایش به عمومی منتقل شد`);
+                    },
+                  },
+                },
+                icon('x', 12)
+              )
+            : null
+        )
+      );
+    }
+
+    const spaceManagerWrap = el(
+      'div',
+      { className: 'setting-row-col' },
+      el('span', {
+        className: 'field-label',
+        text: `فضاهای دسترسی سریع (تا ${formatDigits(MAX_SPACES, numerals)} گروه)`,
+      }),
+      spacesRow
+    );
+
+    if (settings.quickAccessSpaces.length < MAX_SPACES) {
+      const newSpaceInput = el('input', {
+        id: 'settings-new-space',
+        className: 'field-input',
+        type: 'text',
+        placeholder: 'نام فضای جدید (مثلاً کار، شخصی)…',
+        attrs: { maxlength: 24, 'aria-label': 'نام فضای جدید دسترسی سریع' },
+      });
+      spaceManagerWrap.appendChild(
+        el(
+          'form',
+          {
+            className: 'todo-form',
+            on: {
+              submit: async (ev) => {
+                ev.preventDefault();
+                const name = newSpaceInput.value.trim().slice(0, 24);
+                if (!name) return;
+                const currentSpaces = store.getState().settings.quickAccessSpaces;
+                if (currentSpaces.length >= MAX_SPACES) return;
+                const newSpace = {
+                  id: `sp-${Date.now().toString(36)}`,
+                  name,
+                };
+                newSpaceInput.value = '';
+                await store.updateSettings({
+                  quickAccessSpaces: [...currentSpaces, newSpace],
+                  activeSpaceId: newSpace.id,
+                });
+                showToast(`فضای «${name}» ساخته شد`);
+              },
+            },
+          },
+          newSpaceInput,
+          el('button', { className: 'btn', type: 'submit', text: 'افزودن' })
+        )
+      );
+    }
+    displaySection.appendChild(spaceManagerWrap);
 
     // 3. Weather city picker
     const cityInput = el('input', {
@@ -704,6 +805,11 @@ export function mountSettingsDrawer(
         change: async () => {
           const file = importInput.files?.[0];
           if (!file) return;
+          if (file.size > 2 * 1024 * 1024) {
+            showToast('حجم فایل پشتیبان نباید بیش از ۲ مگابایت باشد.', 'error');
+            importInput.value = '';
+            return;
+          }
           try {
             const text = await file.text();
             const parsed = JSON.parse(text) as unknown;
@@ -880,10 +986,12 @@ export function mountSettingsDrawer(
 
     // 5. Keyboard Shortcuts reference
     const shortcuts: Array<[string, string]> = [
-      ['جستجو', '/ یا Ctrl+K'],
+      ['جستجو و ماشین‌حساب', '/ یا Ctrl+K'],
       ['تقویم دوگانه', 'C'],
       ['بوکمارک‌ها', 'B'],
       ['کارها و یادداشت', 'N'],
+      ['تایمر تمرکز', 'T'],
+      ['حالت تمرکز (Zen)', 'Z'],
       ['تنظیمات', ','],
       ['بستن پنل', 'Esc'],
     ];
@@ -928,6 +1036,7 @@ export function mountSettingsDrawer(
       dialog.showModal();
       triggerBtn.setAttribute('aria-expanded', 'true');
       render();
+      clearInstantAfterFrame(dialog);
     }
     if (focusSection === 'city') {
       cityInputRef?.focus();

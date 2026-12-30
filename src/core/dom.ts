@@ -120,6 +120,40 @@ export function triggerPointerStagger(target: HTMLElement, instant: boolean): vo
   target.classList.add('has-stagger');
 }
 
+export function clearInstantAfterFrame(target: HTMLElement): void {
+  requestAnimationFrame(() => {
+    target.removeAttribute('data-instant');
+  });
+}
+
+export function anchorPopoverToTrigger(
+  popoverEl: HTMLElement,
+  triggerEl: HTMLElement,
+  align: 'start' | 'end' = 'start'
+): void {
+  const rect = triggerEl.getBoundingClientRect();
+  const margin = 12;
+  const top = Math.min(window.innerHeight - 120, Math.round(rect.bottom + 8));
+  popoverEl.style.top = `${top}px`;
+  popoverEl.style.insetBlockStart = `${top}px`;
+
+  const popWidth = popoverEl.offsetWidth || 320;
+  let left: number;
+  if (align === 'start') {
+    // RTL start edge = trigger's right edge
+    left = rect.right - popWidth;
+    popoverEl.style.transformOrigin = 'top right';
+  } else {
+    // RTL end edge = trigger's left edge
+    left = rect.left;
+    popoverEl.style.transformOrigin = 'top left';
+  }
+
+  const clampedLeft = Math.max(margin, Math.min(left, window.innerWidth - popWidth - margin));
+  popoverEl.style.left = `${Math.round(clampedLeft)}px`;
+  popoverEl.style.right = 'auto';
+}
+
 const segmentPillMemory = new Map<string, number>();
 
 export function attachSegmentedPill(

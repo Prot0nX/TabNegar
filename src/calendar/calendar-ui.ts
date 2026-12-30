@@ -21,17 +21,24 @@ import {
   isOfficialHoliday,
 } from './iran-events';
 import {
+  anchorPopoverToTrigger,
   applyInstantMode,
   attachSegmentedPill,
   clear,
+  clearInstantAfterFrame,
   el,
   triggerPointerStagger,
 } from '../core/dom';
 import { icon } from '../core/icons';
 import { formatDigits, pad2, toLatinDigits } from '../core/numerals';
+import { MAX_CALENDAR_EVENTS, MAX_CALENDAR_EVENT_LENGTH } from '../core/sanitize';
 import type { Store } from '../core/store';
 import { showToast } from '../core/toast';
-import type { CalendarViewMode } from '../core/types';
+import type { CalendarViewMode, PersonalCalendarEvent } from '../core/types';
+
+function jalaliKey(jy: number, jm: number, jd: number): string {
+  return `${jy}-${pad2(jm)}-${pad2(jd)}`;
+}
 
 export interface CalendarController {
   toggle(instant?: boolean): void;
@@ -70,20 +77,37 @@ export function mountCalendar(
   }
 
   function renderTrigger(): void {
-    const { numerals } = store.getState().settings;
+    const { settings, calendarEvents } = store.getState();
+    const { numerals } = settings;
     const t = getTodayFresh();
     const weekday = PERSIAN_WEEKDAYS_LONG[t.weekdayIndex] ?? '';
     const monthName = PERSIAN_MONTHS[t.jm - 1] ?? '';
     const faDate = formatDigits(`${weekday} ${t.jd} ${monthName} ${t.jy}`, numerals);
     const enDate = `${GREGORIAN_MONTHS_SHORT[t.gm - 1] ?? ''} ${t.gd}`;
+    const todayKey = jalaliKey(t.jy, t.jm, t.jd);
+    const todayPersonal = calendarEvents.filter((ev) => ev.dateKey === todayKey);
 
     clear(triggerBtn);
+    triggerBtn.title =
+      todayPersonal.length > 0
+        ? `یادآورهای امروز: ${todayPersonal.map((e) => e.title).join(' · ')}`
+        : 'تقویم شمسی و میلادی (میانبر C)';
+
     triggerBtn.append(
       icon('calendar', 16),
       el('span', { text: faDate }),
       el('span', { className: 'chip-sep', text: '·', attrs: { 'aria-hidden': 'true' } }),
       el('span', { className: 'chip-meta', dir: 'ltr', text: enDate })
     );
+    if (todayPersonal.length > 0) {
+      triggerBtn.appendChild(
+        el('span', {
+          className: 'chip-badge',
+          text: formatDigits(todayPersonal.length, numerals),
+          attrs: { 'aria-label': `${todayPersonal.length} یادآور امروز` },
+        })
+      );
+    }
   }
 
   function formatGregorianSpan(cells: CalendarCell[]): string {
@@ -457,10 +481,18 @@ export function mountCalendar(
       dir: mode === 'jalali' ? 'rtl' : 'ltr',
     });
 
+    const personalByDay = new Map<string, PersonalCalendarEvent[]>();
+    for (const ev of store.getState().calendarEvents) {
+      const bucket = personalByDay.get(ev.dateKey);
+      if (bucket) bucket.push(ev);
+      else personalByDay.set(ev.dateKey, [ev]);
+    }
+
     for (const cell of cells) {
       const isToday = cell.jy === t.jy && cell.jm === t.jm && cell.jd === t.jd;
       const isSelected = cell.jy === selected.jy && cell.jm === selected.jm && cell.jd === selected.jd;
       const events = getIranEvents(cell.jy, cell.jm, cell.jd);
+      const personal = personalByDay.get(jalaliKey(cell.jy, cell.jm, cell.jd)) ?? [];
       const isHol = isOfficialHoliday(cell.jy, cell.jm, cell.jd, cell.weekdayIndex);
 
       const classes = ['cal-day'];
@@ -473,6 +505,16 @@ export function mountCalendar(
         mode === 'jalali' ? formatDigits(cell.jd, numerals) : String(cell.gd);
       const subNum =
         mode === 'jalali' ? String(cell.gd) : formatDigits(cell.jd, numerals);
+
+      const dotsWrap =
+        events.length > 0 || personal.length > 0
+          ? el(
+              'span',
+              { className: 'cal-dots', attrs: { 'aria-hidden': 'true' } },
+              events.length > 0 ? el('span', { className: 'cal-dot' }) : null,
+              personal.length > 0 ? el('span', { className: 'cal-dot cal-dot-personal' }) : null
+            )
+          : null;
 
       const btn = el(
         'button',
@@ -505,14 +547,16 @@ export function mountCalendar(
         },
         el('span', { className: 'cal-day-main', text: mainNum }),
         el('span', { className: 'cal-day-sub', text: subNum }),
-        events.length > 0 ? el('span', { className: 'cal-dot', attrs: { 'aria-hidden': 'true' } }) : null
+        dotsWrap
       );
 
       grid.appendChild(btn);
     }
 
     // Selected day detail panel
+    const selKey = jalaliKey(selected.jy, selected.jm, selected.jd);
     const selEvents = getIranEvents(selected.jy, selected.jm, selected.jd);
+    const selPersonal = personalByDay.get(selKey) ?? [];
     const faFull = formatDigits(
       `${PERSIAN_WEEKDAYS_LONG[selected.weekdayIndex]}، ${selected.jd} ${PERSIAN_MONTHS[selected.jm - 1]} ${selected.jy}`,
       numerals
@@ -581,11 +625,94 @@ export function mountCalendar(
         );
       }
       detail.appendChild(list);
-    } else {
+    } else if (selPersonal.length === 0) {
       detail.appendChild(
         el('div', { className: 'cal-note', text: 'مناسبت رسمی ثبت نشده است.' })
       );
     }
+
+    // Personal reminders for selected day
+    if (selPersonal.length > 0) {
+      const pList = el('ul', { className: 'cal-events-list' });
+      for (const pev of selPersonal) {
+        pList.appendChild(
+          el(
+            'li',
+            { className: 'cal-event-item is-personal' },
+            el('span', { className: 'cal-event-bullet', attrs: { 'aria-hidden': 'true' } }),
+            el('span', { className: 'cal-personal-text', text: pev.title }),
+            el(
+              'button',
+              {
+                className: 'btn-icon cal-del-ev',
+                type: 'button',
+                attrs: { 'aria-label': `حذف یادآور «${pev.title}»` },
+                on: {
+                  click: async () => {
+                    const next = store.getState().calendarEvents.filter((x) => x.id !== pev.id);
+                    await store.setCalendarEvents(next);
+                  },
+                },
+              },
+              icon('x', 13)
+            )
+          )
+        );
+      }
+      detail.appendChild(pList);
+    }
+
+    const reminderInput = el('input', {
+      className: 'field-input cal-reminder-input',
+      type: 'text',
+      placeholder: 'افزودن یادآور شخصی برای این روز…',
+      dataset: { focusKey: 'cal-reminder-input' },
+      attrs: { maxlength: MAX_CALENDAR_EVENT_LENGTH, 'aria-label': 'یادآور شخصی برای روز انتخاب‌شده' },
+    });
+
+    const reminderForm = el(
+      'form',
+      {
+        className: 'cal-reminder-form',
+        on: {
+          submit: async (ev) => {
+            ev.preventDefault();
+            const title = reminderInput.value.trim().slice(0, MAX_CALENDAR_EVENT_LENGTH);
+            if (!title) return;
+            const current = store.getState().calendarEvents;
+            if (current.length >= MAX_CALENDAR_EVENTS) {
+              showToast(`حداکثر ${formatDigits(MAX_CALENDAR_EVENTS, numerals)} یادآور قابل ثبت است.`, 'error');
+              return;
+            }
+            const next: PersonalCalendarEvent[] = [
+              ...current,
+              {
+                id: `ev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+                dateKey: selKey,
+                title,
+              },
+            ];
+            const ok = await store.setCalendarEvents(next);
+            if (ok) {
+              showToast('یادآور در تقویم ثبت شد');
+              renderPopover('cal-reminder-input');
+            }
+          },
+        },
+      },
+      reminderInput,
+      el(
+        'button',
+        {
+          className: 'btn-icon cal-reminder-submit',
+          type: 'submit',
+          title: 'ثبت یادآور',
+          attrs: { 'aria-label': 'ثبت یادآور' },
+        },
+        icon('plus', 15)
+      )
+    );
+    detail.appendChild(reminderForm);
 
     if (hasUncoveredLunarYear(cells)) {
       detail.appendChild(
@@ -614,7 +741,9 @@ export function mountCalendar(
     triggerBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) {
       renderPopover();
+      anchorPopoverToTrigger(popoverEl, triggerBtn, 'start');
       triggerPointerStagger(popoverEl, lastOpenInstant);
+      clearInstantAfterFrame(popoverEl);
       const firstControl = popoverEl.querySelector<HTMLElement>('[data-focus-key="cal-prev"]');
       firstControl?.focus();
     } else {
@@ -628,8 +757,43 @@ export function mountCalendar(
     popoverEl.togglePopover();
   });
 
+  // Auto-refresh date chip across midnight rollover or returning to tab next morning
+  let lastRenderedDayKey = jalaliKey(todayJ.jy, todayJ.jm, todayJ.jd);
+  let midnightTimer: number | undefined;
+  function scheduleMidnightCheck(): void {
+    if (midnightTimer !== undefined) window.clearTimeout(midnightTimer);
+    const nowDate = new Date();
+    const nextMidnight = new Date(
+      nowDate.getFullYear(),
+      nowDate.getMonth(),
+      nowDate.getDate() + 1,
+      0,
+      0,
+      2
+    );
+    midnightTimer = window.setTimeout(() => {
+      checkDayRollover();
+      scheduleMidnightCheck();
+    }, Math.max(1000, nextMidnight.getTime() - nowDate.getTime()));
+  }
+
+  function checkDayRollover(): void {
+    const fresh = getTodayFresh();
+    const freshKey = jalaliKey(fresh.jy, fresh.jm, fresh.jd);
+    if (freshKey !== lastRenderedDayKey) {
+      lastRenderedDayKey = freshKey;
+      renderTrigger();
+      if (popoverEl.matches(':popover-open')) renderPopover();
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkDayRollover();
+  });
+  scheduleMidnightCheck();
+
   store.subscribe((_, changed) => {
-    if (changed === 'settings' || changed === 'all') {
+    if (changed === 'settings' || changed === 'calendarEvents' || changed === 'all') {
       renderTrigger();
       if (popoverEl.matches(':popover-open')) {
         renderPopover();

@@ -36,8 +36,10 @@ describe('Open-Meteo weather client and resilience (Review Focus #5)', () => {
             is_day: 1,
           },
           daily: {
-            temperature_2m_min: [4.2],
-            temperature_2m_max: [14.8],
+            time: ['2026-12-30', '2026-12-31', '2027-01-01'],
+            weather_code: [1, 3, 61],
+            temperature_2m_min: [4.2, 3.1, 2.0],
+            temperature_2m_max: [14.8, 12.2, 9.6],
           },
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -50,6 +52,8 @@ describe('Open-Meteo weather client and resilience (Review Focus #5)', () => {
     expect(cache.humidity).toBe(44);
     expect(cache.tempMin).toBe(4);
     expect(cache.tempMax).toBe(15);
+    expect(cache.daily).toHaveLength(3);
+    expect(cache.daily?.[2]).toEqual({ date: '2027-01-01', weatherCode: 61, tempMin: 2, tempMax: 10 });
     expect(cache.isDay).toBe(true);
     expect(isWeatherStale(cache, DEFAULT_CITY, cache.fetchedAt + 1000)).toBe(false);
     expect(isWeatherStale(cache, DEFAULT_CITY, cache.fetchedAt + WEATHER_TTL_MS + 1)).toBe(true);

@@ -2,6 +2,7 @@ import {
   applyInstantMode,
   attachSegmentedPill,
   clear,
+  clearInstantAfterFrame,
   el,
   enableDialogBackdropFallback,
 } from '../core/dom';
@@ -29,8 +30,26 @@ export function mountNotesDrawer(
 
   let activeTab: 'todos' | 'notes' = 'todos';
   let saveTimer: number | undefined;
+  let pendingNotesDraft: string | null = null;
   let saveStatus: 'saved' | 'saving' = 'saved';
   let justCheckedId: string | null = null;
+
+  function flushPendingNotes(): void {
+    if (saveTimer !== undefined) {
+      window.clearTimeout(saveTimer);
+      saveTimer = undefined;
+    }
+    if (pendingNotesDraft !== null) {
+      const draft = pendingNotesDraft;
+      pendingNotesDraft = null;
+      void store.setNotes(draft);
+    }
+  }
+
+  window.addEventListener('pagehide', flushPendingNotes);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) flushPendingNotes();
+  });
 
   const todosTabBtn = el('button', {
     className: 'segmented-btn',
@@ -281,12 +300,15 @@ export function mountNotesDrawer(
 
     textarea.addEventListener('input', () => {
       updateCounter();
+      pendingNotesDraft = textarea.value;
       saveStatus = 'saving';
       statusEl.textContent = 'در حال ذخیره…';
 
       if (saveTimer !== undefined) window.clearTimeout(saveTimer);
       saveTimer = window.setTimeout(async () => {
-        const ok = await store.setNotes(textarea.value);
+        const draft = textarea.value;
+        pendingNotesDraft = null;
+        const ok = await store.setNotes(draft);
         saveStatus = 'saved';
         statusEl.textContent = ok ? 'ذخیره شد' : 'خطا در ذخیره';
       }, 250);
@@ -329,6 +351,7 @@ export function mountNotesDrawer(
       dialog.showModal();
       triggerBtn.setAttribute('aria-expanded', 'true');
       renderBody();
+      clearInstantAfterFrame(dialog);
       const firstInput = body.querySelector<HTMLElement>('input, textarea');
       firstInput?.focus();
     }

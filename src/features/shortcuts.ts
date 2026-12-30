@@ -3,6 +3,8 @@ export type ShortcutAction =
   | 'calendar'
   | 'bookmarks'
   | 'notes'
+  | 'timer'
+  | 'zen'
   | 'settings'
   | 'escape';
 
@@ -23,6 +25,8 @@ export interface ShortcutHandlers {
   onCalendar(): void;
   onBookmarks(): void;
   onNotes(): void;
+  onTimer(): void;
+  onZen(): void;
   onSettings(): void;
   onEscape(): void;
 }
@@ -65,6 +69,10 @@ export function resolveShortcutAction(event: ShortcutEventLike): ShortcutAction 
       return 'bookmarks';
     case 'KeyN':
       return 'notes';
+    case 'KeyT':
+      return 'timer';
+    case 'KeyZ':
+      return 'zen';
     case 'Comma':
       return 'settings';
     default:
@@ -95,6 +103,12 @@ export function bindGlobalShortcuts(handlers: ShortcutHandlers): () => void {
         break;
       case 'notes':
         handlers.onNotes();
+        break;
+      case 'timer':
+        handlers.onTimer();
+        break;
+      case 'zen':
+        handlers.onZen();
         break;
       case 'settings':
         handlers.onSettings();

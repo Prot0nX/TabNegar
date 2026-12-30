@@ -5,9 +5,12 @@ import {
 } from './sanitize';
 import type { StorageService } from './storage';
 import {
+  DEFAULT_POMODORO,
   DEFAULT_QUICK_ACCESS,
   DEFAULT_SETTINGS,
   type BackupPayload,
+  type PersonalCalendarEvent,
+  type PomodoroState,
   type QuickAccessItem,
   type Settings,
   type TodoItem,
@@ -18,9 +21,11 @@ export interface AppState {
   settings: Settings;
   quickAccess: QuickAccessItem[];
   todos: TodoItem[];
+  calendarEvents: PersonalCalendarEvent[];
   notes: string;
   wallpaper: string | null;
   weatherCache: WeatherCache | null;
+  pomodoro: PomodoroState;
 }
 
 export type StoreSlice =
@@ -28,9 +33,11 @@ export type StoreSlice =
   | 'settings'
   | 'quickAccess'
   | 'todos'
+  | 'calendarEvents'
   | 'notes'
   | 'wallpaper'
-  | 'weatherCache';
+  | 'weatherCache'
+  | 'pomodoro';
 
 export type StoreListener = (state: Readonly<AppState>, changed: StoreSlice) => void;
 
@@ -46,9 +53,11 @@ export interface Store {
   updateSettings(patch: Partial<Settings>): Promise<boolean>;
   setQuickAccess(items: QuickAccessItem[]): Promise<boolean>;
   setTodos(items: TodoItem[]): Promise<boolean>;
+  setCalendarEvents(events: PersonalCalendarEvent[]): Promise<boolean>;
   setNotes(notes: string): Promise<boolean>;
   setWallpaper(dataUrl: string | null): Promise<boolean>;
   setWeatherCache(cache: WeatherCache | null): Promise<boolean>;
+  setPomodoro(pomodoro: PomodoroState): Promise<boolean>;
   exportBackup(): BackupPayload;
   importBackup(raw: unknown): Promise<{ ok: true } | { ok: false; error: string }>;
   resetAppearance(): Promise<boolean>;
@@ -62,9 +71,11 @@ export function createStore(storage: StorageService, options?: StoreOptions): St
     settings: structuredClone(DEFAULT_SETTINGS),
     quickAccess: structuredClone(DEFAULT_QUICK_ACCESS),
     todos: [],
+    calendarEvents: [],
     notes: '',
     wallpaper: null,
     weatherCache: null,
+    pomodoro: structuredClone(DEFAULT_POMODORO),
   };
 
   const listeners = new Set<StoreListener>();
@@ -159,6 +170,14 @@ export function createStore(storage: StorageService, options?: StoreOptions): St
       );
     },
 
+    async setCalendarEvents(events) {
+      return commitWithRollback(
+        { ...state, calendarEvents: events },
+        'calendarEvents',
+        () => storage.saveCalendarEvents(events)
+      );
+    },
+
     async setNotes(notes) {
       return commitWithRollback(
         { ...state, notes },
@@ -188,6 +207,14 @@ export function createStore(storage: StorageService, options?: StoreOptions): St
       );
     },
 
+    async setPomodoro(pomodoro) {
+      return commitWithRollback(
+        { ...state, pomodoro },
+        'pomodoro',
+        () => storage.savePomodoro(pomodoro)
+      );
+    },
+
     exportBackup(): BackupPayload {
       return {
         app: 'tabnegar',
@@ -197,6 +224,7 @@ export function createStore(storage: StorageService, options?: StoreOptions): St
         quickAccess: structuredClone(state.quickAccess),
         todos: structuredClone(state.todos),
         notes: state.notes,
+        calendarEvents: structuredClone(state.calendarEvents),
       };
     },
 
@@ -205,7 +233,7 @@ export function createStore(storage: StorageService, options?: StoreOptions): St
       if (!result.ok) {
         return result;
       }
-      const { settings, quickAccess, todos, notes } = result.data;
+      const { settings, quickAccess, todos, notes, calendarEvents = [] } = result.data;
       const cityChanged =
         state.weatherCache !== null &&
         (state.weatherCache.cityName !== settings.weatherCity.name ||
@@ -214,13 +242,14 @@ export function createStore(storage: StorageService, options?: StoreOptions): St
 
       const nextWeatherCache = cityChanged ? null : state.weatherCache;
       const ok = await commitWithRollback(
-        { ...state, settings, quickAccess, todos, notes, weatherCache: nextWeatherCache },
+        { ...state, settings, quickAccess, todos, calendarEvents, notes, weatherCache: nextWeatherCache },
         'all',
         async () => {
           const ops: Array<Promise<void>> = [
             storage.saveSettings(settings),
             storage.saveQuickAccess(quickAccess),
             storage.saveTodos(todos),
+            storage.saveCalendarEvents(calendarEvents),
             storage.saveNotes(notes),
           ];
           if (cityChanged) ops.push(storage.saveWeatherCache(null));
@@ -232,10 +261,16 @@ export function createStore(storage: StorageService, options?: StoreOptions): St
 
     async resetAppearance() {
       const freshSettings = structuredClone(DEFAULT_SETTINGS);
+      // Preserve user's Quick Access spaces structure when resetting appearance only
+      freshSettings.quickAccessSpaces = structuredClone(state.settings.quickAccessSpaces);
+      freshSettings.activeSpaceId = state.settings.activeSpaceId;
       return commitWithRollback(
         { ...state, settings: freshSettings, wallpaper: null, weatherCache: null },
         'all',
-        () => storage.clearAppearance()
+        async () => {
+          await storage.clearAppearance();
+          await storage.saveSettings(freshSettings);
+        }
       );
     },
 
@@ -247,9 +282,11 @@ export function createStore(storage: StorageService, options?: StoreOptions): St
           settings: freshSettings,
           quickAccess: freshQuickAccess,
           todos: [],
+          calendarEvents: [],
           notes: '',
           wallpaper: null,
           weatherCache: null,
+          pomodoro: structuredClone(DEFAULT_POMODORO),
         },
         'all',
         () => storage.clearAll()

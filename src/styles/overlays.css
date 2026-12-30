@@ -358,21 +358,70 @@
   opacity: 0.82;
 }
 
-.cal-dot {
+.cal-dots {
   position: absolute;
   inset-block-end: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.cal-dot {
   inline-size: 4px;
   block-size: 4px;
   border-radius: 50%;
   background: var(--accent);
 }
 
-.cal-day.is-holiday .cal-dot {
+.cal-dot-personal {
+  background: var(--ink-success);
+}
+
+.cal-day.is-holiday .cal-dot:not(.cal-dot-personal) {
   background: var(--ink-holiday);
 }
 
 .cal-day.is-today .cal-dot {
   background: var(--accent-ink);
+}
+
+.cal-event-item.is-personal {
+  color: var(--ink-primary);
+  font-weight: 500;
+}
+
+.cal-event-item.is-personal .cal-event-bullet {
+  background: var(--ink-success);
+}
+
+.cal-personal-text {
+  flex: 1;
+  min-inline-size: 0;
+  word-break: break-word;
+}
+
+.cal-del-ev {
+  inline-size: 24px;
+  block-size: 24px;
+  flex-shrink: 0;
+}
+
+.cal-reminder-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-block-start: 4px;
+}
+
+.cal-reminder-input {
+  block-size: 34px;
+  font-size: var(--text-xs);
+}
+
+.cal-reminder-submit {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -469,8 +518,109 @@
 
 /* Weather Popover */
 .weather-popover {
-  inline-size: min(296px, calc(100vw - 32px));
+  inline-size: min(336px, calc(100vw - 24px));
   padding: 16px;
+}
+
+.weather-forecast-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.weather-forecast-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 2px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  text-align: center;
+}
+
+.weather-forecast-label {
+  font-size: 0.68rem;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.weather-forecast-temps {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.weather-forecast-min {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
+/* Focus Timer (Pomodoro) Popover */
+.timer-popover {
+  inline-size: min(296px, calc(100vw - 24px));
+  padding: 16px;
+}
+
+.timer-display {
+  font-size: 2.75rem;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  padding-block: 8px 10px;
+}
+
+.timer-track {
+  inline-size: 100%;
+  block-size: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  overflow: hidden;
+  margin-block-end: 14px;
+}
+
+.timer-fill {
+  inline-size: 100%;
+  block-size: 100%;
+  background: var(--accent);
+  transform-origin: right center;
+  transition: transform 400ms linear;
+}
+
+.timer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-block-end: 12px;
+}
+
+.timer-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--border-subtle);
+}
+
+.timer-presets .btn {
+  padding-inline: 6px;
+  min-block-size: 32px;
+  font-size: var(--text-xs);
+}
+
+.timer-presets .is-preset-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--ink-primary);
 }
 
 .weather-pop-head {
@@ -807,15 +957,24 @@
   color: var(--ink-secondary);
 }
 
-/* Toast */
+/* Top-Layer Toast (renders above open modal <dialog> drawers) */
 .toast-region {
   position: fixed;
+  inset-block-start: auto;
   inset-block-end: 20px;
   inset-inline: 16px;
-  display: flex;
-  justify-content: center;
+  margin: 0 auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  overflow: visible;
   pointer-events: none;
   z-index: 60;
+}
+
+.toast-region:popover-open {
+  display: flex;
+  justify-content: center;
 }
 
 .toast-pill {

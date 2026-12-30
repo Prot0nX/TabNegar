@@ -38,6 +38,15 @@ export type IconName =
   | 'upload'
   | 'download'
   | 'arrow-up-right'
+  | 'timer'
+  | 'play'
+  | 'pause'
+  | 'volume'
+  | 'volume-x'
+  | 'eye'
+  | 'eye-off'
+  | 'calculator'
+  | 'layers'
   | WeatherIconName;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -124,6 +133,51 @@ const ICON_SHAPES: Record<IconName, SvgShape[]> = {
   'arrow-up-right': [
     ['line', 7, 17, 17, 7],
     ['polyline', '7 7 17 7 17 17'],
+  ],
+  timer: [
+    ['line', 10, 2, 14, 2],
+    ['line', 12, 14, 15, 11],
+    ['circle', 12, 14, 8],
+  ],
+  play: [['path', 'M6 4l14 8-14 8V4z']],
+  pause: [
+    ['rect', 6, 4, 4, 16, 1],
+    ['rect', 14, 4, 4, 16, 1],
+  ],
+  volume: [
+    ['path', 'M11 5L6 9H2v6h4l5 4V5z'],
+    ['path', 'M15.54 8.46a5 5 0 0 1 0 7.07'],
+  ],
+  'volume-x': [
+    ['path', 'M11 5L6 9H2v6h4l5 4V5z'],
+    ['line', 22, 9, 16, 15],
+    ['line', 16, 9, 22, 15],
+  ],
+  eye: [
+    ['path', 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z'],
+    ['circle', 12, 12, 3],
+  ],
+  'eye-off': [
+    ['path', 'M17.94 17.94A10.07 10.07 0 0 1 12 19c-6.5 0-10-7-10-7a18.45 18.45 0 0 1 5.06-5.94'],
+    ['path', 'M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19'],
+    ['line', 1, 1, 23, 23],
+  ],
+  calculator: [
+    ['rect', 4, 2, 16, 20, 2],
+    ['line', 8, 6, 16, 6],
+    ['line', 8, 11, 8.01, 11],
+    ['line', 12, 11, 12.01, 11],
+    ['line', 16, 11, 16.01, 11],
+    ['line', 8, 15, 8.01, 15],
+    ['line', 12, 15, 12.01, 15],
+    ['line', 16, 15, 16.01, 15],
+    ['line', 8, 19, 8.01, 19],
+    ['line', 12, 19, 16, 19],
+  ],
+  layers: [
+    ['path', 'M12 2L2 7l10 5 10-5-10-5z'],
+    ['path', 'M2 12l10 5 10-5'],
+    ['path', 'M2 17l10 5 10-5'],
   ],
   sun: [
     ['circle', 12, 12, 4, 'w-sun-core'],

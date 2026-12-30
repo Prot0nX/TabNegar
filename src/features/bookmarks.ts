@@ -9,6 +9,7 @@ import {
 import {
   applyInstantMode,
   clear,
+  clearInstantAfterFrame,
   el,
   enableDialogBackdropFallback,
   monogramFor,
@@ -292,6 +293,7 @@ export function mountBookmarksDrawer(
       triggerBtn.setAttribute('aria-expanded', 'true');
       renderList();
       triggerPointerStagger(dialog, instant);
+      clearInstantAfterFrame(dialog);
       searchInput.focus();
     }
   }

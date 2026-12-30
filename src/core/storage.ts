@@ -1,5 +1,7 @@
 import {
   mergeSettings,
+  sanitizeCalendarEvents,
+  sanitizePomodoroState,
   sanitizeQuickAccessList,
   sanitizeTodoList,
   sanitizeWallpaperDataUrl,
@@ -9,6 +11,8 @@ import {
   DEFAULT_QUICK_ACCESS,
   DEFAULT_SETTINGS,
   type AccentId,
+  type PersonalCalendarEvent,
+  type PomodoroState,
   type QuickAccessItem,
   type Settings,
   type ThemeMode,
@@ -28,9 +32,11 @@ export interface LoadedStorageData {
   settings: Settings;
   quickAccess: QuickAccessItem[];
   todos: TodoItem[];
+  calendarEvents: PersonalCalendarEvent[];
   notes: string;
   wallpaper: string | null;
   weatherCache: WeatherCache | null;
+  pomodoro: PomodoroState;
 }
 
 export interface StorageService {
@@ -38,9 +44,11 @@ export interface StorageService {
   saveSettings(settings: Settings): Promise<void>;
   saveQuickAccess(items: QuickAccessItem[]): Promise<void>;
   saveTodos(items: TodoItem[]): Promise<void>;
+  saveCalendarEvents(events: PersonalCalendarEvent[]): Promise<void>;
   saveNotes(notes: string): Promise<void>;
   saveWallpaper(dataUrl: string | null): Promise<void>;
   saveWeatherCache(cache: WeatherCache | null): Promise<void>;
+  savePomodoro(pomodoro: PomodoroState): Promise<void>;
   clearAppearance(): Promise<void>;
   clearAll(): Promise<void>;
   syncThemeMirror(theme: ThemeMode, accent: AccentId): void;
@@ -251,7 +259,7 @@ export function createStorageService(areas?: {
     async loadAll(): Promise<LoadedStorageData> {
       const [syncAll, localAll] = await Promise.all([
         sync.get(null),
-        local.get(['notes', 'wallpaper', 'weatherCache']),
+        local.get(['notes', 'wallpaper', 'weatherCache', 'pomodoro']),
       ]);
 
       const settings = mergeSettings(syncAll.settings);
@@ -261,11 +269,14 @@ export function createStorageService(areas?: {
         : structuredClone(DEFAULT_QUICK_ACCESS);
       const rawTodos = unpackShardedCollection<unknown>('todos', syncAll);
       const todos = rawTodos ? (sanitizeTodoList(rawTodos) ?? []) : [];
+      const rawEvents = unpackShardedCollection<unknown>('calendarEvents', syncAll);
+      const calendarEvents = rawEvents ? (sanitizeCalendarEvents(rawEvents) ?? []) : [];
       const notes = typeof localAll.notes === 'string' ? localAll.notes : '';
       const wallpaper = sanitizeWallpaperDataUrl(localAll.wallpaper);
       const weatherCache = sanitizeWeatherCache(localAll.weatherCache);
+      const pomodoro = sanitizePomodoroState(localAll.pomodoro);
 
-      return { settings, quickAccess, todos, notes, wallpaper, weatherCache };
+      return { settings, quickAccess, todos, calendarEvents, notes, wallpaper, weatherCache, pomodoro };
     },
 
     async saveSettings(settings: Settings): Promise<void> {
@@ -281,6 +292,10 @@ export function createStorageService(areas?: {
 
     async saveTodos(items: TodoItem[]): Promise<void> {
       await saveSharded('todos', items);
+    },
+
+    async saveCalendarEvents(events: PersonalCalendarEvent[]): Promise<void> {
+      await saveSharded('calendarEvents', events);
     },
 
     async saveNotes(notes: string): Promise<void> {
@@ -303,6 +318,10 @@ export function createStorageService(areas?: {
       );
     },
 
+    async savePomodoro(pomodoro: PomodoroState): Promise<void> {
+      await enqueue('local:pomodoro', () => local.set({ pomodoro }));
+    },
+
     async clearAppearance(): Promise<void> {
       const fresh = structuredClone(DEFAULT_SETTINGS);
       await Promise.all([
@@ -319,7 +338,8 @@ export function createStorageService(areas?: {
         enqueue('sync:settings', () => sync.set({ settings: freshSettings })),
         saveSharded('quickAccess', freshQuickAccess),
         saveSharded('todos', []),
-        enqueue('local:notes', () => local.remove(['notes', 'wallpaper', 'weatherCache'])),
+        saveSharded('calendarEvents', []),
+        enqueue('local:notes', () => local.remove(['notes', 'wallpaper', 'weatherCache', 'pomodoro'])),
       ]);
       syncThemeMirror(freshSettings.theme, freshSettings.accent);
     },

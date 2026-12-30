@@ -13,6 +13,11 @@ export interface CityLocation {
   longitude: number;
 }
 
+export interface QuickAccessSpace {
+  id: string;
+  name: string;
+}
+
 export interface Settings {
   schemaVersion: 1;
   theme: ThemeMode;
@@ -29,12 +34,15 @@ export interface Settings {
     search: boolean;
     quickAccess: boolean;
     weather: boolean;
+    timer: boolean;
   };
   userName: string;
   clock24h: boolean;
   showSeconds: boolean;
   numerals: NumeralSystem;
   quickAccessColumns: number;
+  quickAccessSpaces: QuickAccessSpace[];
+  activeSpaceId: string;
   motion: MotionMode;
   weatherCity: CityLocation;
 }
@@ -43,6 +51,7 @@ export interface QuickAccessItem {
   id: string;
   title: string;
   url: string;
+  spaceId?: string;
 }
 
 export interface TodoItem {
@@ -50,6 +59,21 @@ export interface TodoItem {
   text: string;
   done: boolean;
   createdAt: number;
+}
+
+export interface PersonalCalendarEvent {
+  id: string;
+  /** Canonical Jalali date key YYYY-MM-DD (e.g. "1405-10-09") */
+  dateKey: string;
+  title: string;
+}
+
+export interface DailyForecastItem {
+  /** ISO date YYYY-MM-DD */
+  date: string;
+  weatherCode: number;
+  tempMin: number;
+  tempMax: number;
 }
 
 export interface WeatherCache {
@@ -64,6 +88,17 @@ export interface WeatherCache {
   tempMin: number;
   tempMax: number;
   fetchedAt: number;
+  daily?: DailyForecastItem[];
+}
+
+export interface PomodoroState {
+  mode: 'focus' | 'break';
+  running: boolean;
+  endAt: number | null;
+  remainingMs: number;
+  focusMinutes: number;
+  breakMinutes: number;
+  muted: boolean;
 }
 
 export interface BackupPayload {
@@ -74,7 +109,24 @@ export interface BackupPayload {
   quickAccess: QuickAccessItem[];
   todos: TodoItem[];
   notes: string;
+  calendarEvents?: PersonalCalendarEvent[];
 }
+
+export const DEFAULT_SPACE_ID = 'default';
+
+export const DEFAULT_SPACES: QuickAccessSpace[] = [
+  { id: DEFAULT_SPACE_ID, name: 'عمومی' },
+];
+
+export const DEFAULT_POMODORO: PomodoroState = {
+  mode: 'focus',
+  running: false,
+  endAt: null,
+  remainingMs: 25 * 60 * 1000,
+  focusMinutes: 25,
+  breakMinutes: 5,
+  muted: false,
+};
 
 export const DEFAULT_CITY: CityLocation = {
   name: 'تهران',
@@ -99,12 +151,15 @@ export const DEFAULT_SETTINGS: Settings = {
     search: true,
     quickAccess: true,
     weather: true,
+    timer: true,
   },
   userName: '',
   clock24h: true,
   showSeconds: false,
   numerals: 'fa',
   quickAccessColumns: 6,
+  quickAccessSpaces: [{ id: DEFAULT_SPACE_ID, name: 'عمومی' }],
+  activeSpaceId: DEFAULT_SPACE_ID,
   motion: 'full',
   weatherCity: { ...DEFAULT_CITY },
 };

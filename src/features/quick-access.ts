@@ -1,6 +1,7 @@
 import { getFaviconUrl } from '../core/chrome';
 import {
   applyInstantMode,
+  attachSegmentedPill,
   clear,
   el,
   enableDialogBackdropFallback,
@@ -10,7 +11,7 @@ import { icon } from '../core/icons';
 import { MAX_QUICK_ACCESS, sanitizeUrl } from '../core/sanitize';
 import type { Store } from '../core/store';
 import { showToast } from '../core/toast';
-import type { QuickAccessItem } from '../core/types';
+import { DEFAULT_SPACE_ID, type QuickAccessItem } from '../core/types';
 
 function createMonogram(title: string, url: string): HTMLElement {
   const m = monogramFor(title, url);
@@ -33,8 +34,9 @@ export function mountQuickAccess(
     className: 'qa-section',
     attrs: { 'aria-label': 'دسترسی سریع' },
   });
+  const spacesBar = el('div', { className: 'qa-spaces-bar', hidden: true });
   const grid = el('div', { className: 'qa-grid' });
-  section.appendChild(grid);
+  section.append(spacesBar, grid);
   container.appendChild(section);
 
   // Add / Edit modal dialog
@@ -60,6 +62,17 @@ export function mountQuickAccess(
     placeholder: 'https://github.com',
     attrs: { required: true },
   });
+  const spaceSelect = el('select', {
+    id: 'qa-space-select',
+    className: 'field-input',
+    attrs: { 'aria-label': 'فضای دسترسی سریع' },
+  });
+  const spaceGroup = el(
+    'div',
+    { className: 'field-group', hidden: true },
+    el('label', { className: 'field-label', text: 'فضا (گروه)', attrs: { for: 'qa-space-select' } }),
+    spaceSelect
+  );
   const errorText = el('p', { className: 'field-error', hidden: true });
 
   const moveWrap = el('div', { className: 'setting-row', hidden: true });
@@ -106,6 +119,7 @@ export function mountQuickAccess(
       el('label', { className: 'field-label', text: 'نشانی (URL)', attrs: { for: 'qa-url-input' } }),
       urlInput
     ),
+    spaceGroup,
     errorText,
     moveWrap,
     el(
@@ -134,11 +148,20 @@ export function mountQuickAccess(
 
   function openModal(item?: QuickAccessItem): void {
     clearFormError();
+    const { settings } = store.getState();
+    const spaces = settings.quickAccessSpaces;
+    spaceGroup.hidden = spaces.length < 2;
+    clear(spaceSelect);
+    for (const sp of spaces) {
+      spaceSelect.appendChild(el('option', { value: sp.id, text: sp.name }));
+    }
+
     if (item) {
       editingId = item.id;
       modalTitle.textContent = 'ویرایش دسترسی سریع';
       titleInput.value = item.title;
       urlInput.value = item.url;
+      spaceSelect.value = item.spaceId ?? spaces[0]?.id ?? DEFAULT_SPACE_ID;
       deleteBtn.hidden = false;
       moveWrap.hidden = store.getState().quickAccess.length < 2;
     } else {
@@ -146,6 +169,7 @@ export function mountQuickAccess(
       modalTitle.textContent = 'افزودن سایت به دسترسی سریع';
       titleInput.value = '';
       urlInput.value = '';
+      spaceSelect.value = settings.activeSpaceId;
       deleteBtn.hidden = true;
       moveWrap.hidden = true;
     }
@@ -199,10 +223,13 @@ export function mountQuickAccess(
       return;
     }
 
-    const current = store.getState().quickAccess;
+    const { quickAccess: current, settings } = store.getState();
+    const chosenSpace =
+      settings.quickAccessSpaces.length >= 2 ? spaceSelect.value : settings.activeSpaceId;
+
     if (editingId) {
       const updated = current.map((item) =>
-        item.id === editingId ? { ...item, title, url: cleanUrl } : item
+        item.id === editingId ? { ...item, title, url: cleanUrl, spaceId: chosenSpace } : item
       );
       modal.close();
       const ok = await store.setQuickAccess(updated);
@@ -214,7 +241,12 @@ export function mountQuickAccess(
       }
       const next: QuickAccessItem[] = [
         ...current,
-        { id: `qa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, title, url: cleanUrl },
+        {
+          id: `qa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          title,
+          url: cleanUrl,
+          spaceId: chosenSpace,
+        },
       ];
       modal.close();
       const ok = await store.setQuickAccess(next);
@@ -227,9 +259,49 @@ export function mountQuickAccess(
     section.hidden = !settings.visibility.quickAccess;
     document.documentElement.style.setProperty('--qa-cols', String(settings.quickAccessColumns));
 
+    const spaces = settings.quickAccessSpaces;
+    const defaultId = spaces[0]?.id ?? DEFAULT_SPACE_ID;
+    const activeSpaceId = spaces.some((s) => s.id === settings.activeSpaceId)
+      ? settings.activeSpaceId
+      : defaultId;
+
+    // Show space switcher only when user created 2+ spaces (zero clutter by default)
+    clear(spacesBar);
+    if (spaces.length >= 2) {
+      spacesBar.hidden = false;
+      const seg = el(
+        'div',
+        { className: 'segmented', role: 'tablist', attrs: { 'aria-label': 'فضاهای دسترسی سریع' } },
+        ...spaces.map((sp) =>
+          el('button', {
+            className: 'segmented-btn',
+            type: 'button',
+            role: 'tab',
+            text: sp.name,
+            attrs: { 'aria-selected': sp.id === activeSpaceId ? 'true' : 'false' },
+            on: { click: () => void store.updateSettings({ activeSpaceId: sp.id }) },
+          })
+        )
+      );
+      attachSegmentedPill(
+        seg,
+        'qa-spaces',
+        spaces.length,
+        Math.max(0, spaces.findIndex((s) => s.id === activeSpaceId))
+      );
+      spacesBar.appendChild(seg);
+    } else {
+      spacesBar.hidden = true;
+    }
+
+    const visibleItems =
+      spaces.length >= 2
+        ? quickAccess.filter((item) => (item.spaceId ?? defaultId) === activeSpaceId)
+        : quickAccess;
+
     clear(grid);
 
-    for (const item of quickAccess) {
+    for (const item of visibleItems) {
       const iconBox = el('span', { className: 'qa-icon-box' });
       const favUrl = getFaviconUrl(item.url, 64);
 
@@ -380,6 +452,7 @@ export function mountQuickAccess(
           id: `qa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
           title: title.trim().slice(0, 60) || new URL(cleanUrl).hostname,
           url: cleanUrl,
+          spaceId: store.getState().settings.activeSpaceId,
         },
       ];
       const ok = await store.setQuickAccess(next);

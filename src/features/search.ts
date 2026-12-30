@@ -8,7 +8,9 @@ import { clear, el, monogramFor } from '../core/dom';
 import { icon } from '../core/icons';
 import { looksLikeUrl, sanitizeUrl } from '../core/sanitize';
 import type { Store } from '../core/store';
+import { showToast } from '../core/toast';
 import type { QuickAccessItem } from '../core/types';
+import { evaluateInstantQuery } from './calculator';
 
 export interface SearchMatch {
   id: string;
@@ -95,9 +97,10 @@ interface DropdownEntry {
   title: string;
   subtitle: string;
   tag: string;
-  kind: 'quickAccess' | 'bookmark' | 'url' | 'web';
+  kind: 'calc' | 'quickAccess' | 'bookmark' | 'url' | 'web';
   url?: string;
   query?: string;
+  copyText?: string;
 }
 
 export function mountSearch(
@@ -181,6 +184,13 @@ export function mountSearch(
 
   function executeEntry(entry: DropdownEntry, newTab: boolean): void {
     closeDropdown();
+    if (entry.kind === 'calc' && entry.copyText) {
+      void navigator.clipboard
+        .writeText(entry.copyText)
+        .then(() => showToast(`نتیجه (${entry.title}) کپی شد`))
+        .catch(() => showToast('کپی نتیجه ممکن نشد', 'error'));
+      return;
+    }
     if (entry.kind === 'web' && entry.query) {
       searchWeb(entry.query, newTab);
     } else if (entry.url) {
@@ -190,6 +200,12 @@ export function mountSearch(
 
   function buildIconNode(entry: DropdownEntry): HTMLElement {
     const box = el('span', { className: 'search-option-icon' });
+    if (entry.kind === 'calc') {
+      box.appendChild(icon('calculator', 15));
+      box.style.background = 'var(--accent-soft)';
+      box.style.color = 'var(--accent)';
+      return box;
+    }
     if (entry.kind === 'web') {
       box.appendChild(icon('search', 14));
       return box;
@@ -224,17 +240,33 @@ export function mountSearch(
       return;
     }
 
-    const { quickAccess } = store.getState();
+    const { quickAccess, settings } = store.getState();
     const local = filterLocalMatches(q, quickAccess, getBookmarks(), 6);
+    const calc = evaluateInstantQuery(q, settings.numerals);
 
-    entries = local.map((m) => ({
-      id: `opt-${m.id}`,
-      title: m.title,
-      subtitle: m.subtitle,
-      tag: m.source === 'quickAccess' ? 'دسترسی سریع' : 'بوکمارک',
-      kind: m.source,
-      url: m.url,
-    }));
+    entries = [];
+
+    if (calc) {
+      entries.push({
+        id: 'opt-instant-calc',
+        title: `= ${calc.displayValue}`,
+        subtitle: calc.expression,
+        tag: calc.kind === 'unit' ? 'تبدیل · کپی' : 'محاسبه · کپی',
+        kind: 'calc',
+        copyText: calc.rawValue,
+      });
+    }
+
+    entries.push(
+      ...local.map((m) => ({
+        id: `opt-${m.id}`,
+        title: m.title,
+        subtitle: m.subtitle,
+        tag: m.source === 'quickAccess' ? 'دسترسی سریع' : 'بوکمارک',
+        kind: m.source,
+        url: m.url,
+      }))
+    );
 
     const urlTarget = looksLikeUrl(q) ? sanitizeUrl(q) : null;
     if (urlTarget) {
@@ -265,9 +297,10 @@ export function mountSearch(
         'button',
         {
           id: entry.id,
-          className: 'search-option',
+          className: entry.kind === 'calc' ? 'search-option is-calc-option' : 'search-option',
           type: 'button',
           role: 'option',
+          tabIndex: -1,
           attrs: { 'aria-selected': idx === activeIndex ? 'true' : 'false' },
           on: {
             mousedown: (ev) => {

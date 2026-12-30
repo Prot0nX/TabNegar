@@ -11,6 +11,8 @@ describe('layout-independent keyboard shortcuts (Review Focus #4)', () => {
     expect(resolveShortcutAction({ code: 'KeyC', key: 'ز', ctrlKey: false, metaKey: false, altKey: false, target: body })).toBe('calendar');
     expect(resolveShortcutAction({ code: 'KeyB', key: 'ذ', ctrlKey: false, metaKey: false, altKey: false, target: body })).toBe('bookmarks');
     expect(resolveShortcutAction({ code: 'KeyN', key: 'د', ctrlKey: false, metaKey: false, altKey: false, target: body })).toBe('notes');
+    expect(resolveShortcutAction({ code: 'KeyT', key: 'ف', ctrlKey: false, metaKey: false, altKey: false, target: body })).toBe('timer');
+    expect(resolveShortcutAction({ code: 'KeyZ', key: 'ظ', ctrlKey: false, metaKey: false, altKey: false, target: body })).toBe('zen');
     expect(resolveShortcutAction({ code: 'Comma', key: 'و', ctrlKey: false, metaKey: false, altKey: false, target: body })).toBe('settings');
     expect(resolveShortcutAction({ code: 'Slash', key: '/', ctrlKey: false, metaKey: false, altKey: false, target: body })).toBe('search');
     expect(resolveShortcutAction({ code: 'KeyK', key: 'ن', ctrlKey: true, metaKey: false, altKey: false, target: body })).toBe('search');

@@ -1,6 +1,9 @@
 import {
   DEFAULT_CITY,
+  DEFAULT_POMODORO,
   DEFAULT_SETTINGS,
+  DEFAULT_SPACES,
+  DEFAULT_SPACE_ID,
   VALID_ACCENTS,
   VALID_BG_KINDS,
   VALID_GRADIENTS,
@@ -9,7 +12,11 @@ import {
   VALID_THEMES,
   type BackupPayload,
   type CityLocation,
+  type DailyForecastItem,
+  type PersonalCalendarEvent,
+  type PomodoroState,
   type QuickAccessItem,
+  type QuickAccessSpace,
   type Settings,
   type TodoItem,
   type WeatherCache,
@@ -20,6 +27,11 @@ export const MAX_TODOS = 100;
 export const MAX_TODO_LENGTH = 200;
 export const MAX_NOTES_LENGTH = 100_000;
 export const MAX_URL_UTF8_BYTES = 2048;
+export const MAX_CALENDAR_EVENTS = 120;
+export const MAX_CALENDAR_EVENT_LENGTH = 80;
+export const MAX_SPACES = 4;
+
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const encoder = new TextEncoder();
 const EXPLICIT_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
@@ -95,11 +107,31 @@ function sanitizeCity(raw: unknown): CityLocation {
   return region ? { name, region, latitude: lat, longitude: lon } : { name, latitude: lat, longitude: lon };
 }
 
+function sanitizeSpaces(raw: unknown): QuickAccessSpace[] {
+  if (!Array.isArray(raw)) return structuredClone(DEFAULT_SPACES);
+  const out: QuickAccessSpace[] = [];
+  const seen = new Set<string>();
+  for (const item of raw.slice(0, MAX_SPACES)) {
+    if (!isRecord(item) || typeof item.id !== 'string' || typeof item.name !== 'string') continue;
+    const id = item.id.trim().slice(0, 24);
+    const name = item.name.trim().slice(0, 24);
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, name });
+  }
+  return out.length > 0 ? out : structuredClone(DEFAULT_SPACES);
+}
+
 export function mergeSettings(raw: unknown): Settings {
   if (!isRecord(raw)) return structuredClone(DEFAULT_SETTINGS);
 
   const bgRaw = isRecord(raw.background) ? raw.background : {};
   const visRaw = isRecord(raw.visibility) ? raw.visibility : {};
+  const spaces = sanitizeSpaces(raw.quickAccessSpaces);
+  const rawActiveSpace = typeof raw.activeSpaceId === 'string' ? raw.activeSpaceId.trim() : DEFAULT_SPACE_ID;
+  const activeSpaceId = spaces.some((s) => s.id === rawActiveSpace)
+    ? rawActiveSpace
+    : (spaces[0]?.id ?? DEFAULT_SPACE_ID);
 
   return {
     schemaVersion: 1,
@@ -125,6 +157,7 @@ export function mergeSettings(raw: unknown): Settings {
       search: typeof visRaw.search === 'boolean' ? visRaw.search : DEFAULT_SETTINGS.visibility.search,
       quickAccess: typeof visRaw.quickAccess === 'boolean' ? visRaw.quickAccess : DEFAULT_SETTINGS.visibility.quickAccess,
       weather: typeof visRaw.weather === 'boolean' ? visRaw.weather : DEFAULT_SETTINGS.visibility.weather,
+      timer: typeof visRaw.timer === 'boolean' ? visRaw.timer : DEFAULT_SETTINGS.visibility.timer,
     },
     userName: typeof raw.userName === 'string' ? raw.userName.trim().slice(0, 40) : DEFAULT_SETTINGS.userName,
     clock24h: typeof raw.clock24h === 'boolean' ? raw.clock24h : DEFAULT_SETTINGS.clock24h,
@@ -133,6 +166,8 @@ export function mergeSettings(raw: unknown): Settings {
       ? (raw.numerals as Settings['numerals'])
       : DEFAULT_SETTINGS.numerals,
     quickAccessColumns: clamp(raw.quickAccessColumns as number, 4, 8, DEFAULT_SETTINGS.quickAccessColumns),
+    quickAccessSpaces: spaces,
+    activeSpaceId,
     motion: VALID_MOTIONS.includes(raw.motion as Settings['motion'])
       ? (raw.motion as Settings['motion'])
       : DEFAULT_SETTINGS.motion,
@@ -152,9 +187,43 @@ export function sanitizeQuickAccessList(raw: unknown): QuickAccessItem[] | null 
     let id = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 48) : `qa-${out.length}`;
     if (seenIds.has(id)) id = `${id}-${out.length}`;
     seenIds.add(id);
-    out.push({ id, title, url: cleanUrl });
+    const spaceId = typeof item.spaceId === 'string' && item.spaceId.trim() ? item.spaceId.trim().slice(0, 24) : undefined;
+    out.push(spaceId ? { id, title, url: cleanUrl, spaceId } : { id, title, url: cleanUrl });
   }
   return out;
+}
+
+export function sanitizeCalendarEvents(raw: unknown): PersonalCalendarEvent[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: PersonalCalendarEvent[] = [];
+  const seenIds = new Set<string>();
+  for (const item of raw.slice(0, MAX_CALENDAR_EVENTS)) {
+    if (!isRecord(item) || typeof item.dateKey !== 'string' || typeof item.title !== 'string') continue;
+    const dateKey = item.dateKey.trim();
+    const title = item.title.trim().slice(0, MAX_CALENDAR_EVENT_LENGTH);
+    if (!DATE_KEY_RE.test(dateKey) || !title) continue;
+    let id = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 48) : `ev-${out.length}`;
+    if (seenIds.has(id)) id = `${id}-${out.length}`;
+    seenIds.add(id);
+    out.push({ id, dateKey, title });
+  }
+  return out;
+}
+
+export function sanitizePomodoroState(raw: unknown): PomodoroState {
+  if (!isRecord(raw)) return structuredClone(DEFAULT_POMODORO);
+  const mode = raw.mode === 'break' ? 'break' : 'focus';
+  const focusMinutes = clamp(raw.focusMinutes as number, 5, 90, DEFAULT_POMODORO.focusMinutes);
+  const breakMinutes = clamp(raw.breakMinutes as number, 1, 30, DEFAULT_POMODORO.breakMinutes);
+  const running = typeof raw.running === 'boolean' ? raw.running : false;
+  const endAt = typeof raw.endAt === 'number' && Number.isFinite(raw.endAt) ? raw.endAt : null;
+  const defaultMs = (mode === 'focus' ? focusMinutes : breakMinutes) * 60 * 1000;
+  const remainingMs =
+    typeof raw.remainingMs === 'number' && Number.isFinite(raw.remainingMs) && raw.remainingMs >= 0
+      ? Math.min(raw.remainingMs, 120 * 60 * 1000)
+      : defaultMs;
+  const muted = typeof raw.muted === 'boolean' ? raw.muted : false;
+  return { mode, running: running && endAt !== null, endAt: running ? endAt : null, remainingMs, focusMinutes, breakMinutes, muted };
 }
 
 export function sanitizeTodoList(raw: unknown): TodoItem[] | null {
@@ -195,6 +264,32 @@ export function sanitizeWeatherCache(raw: unknown): WeatherCache | null {
   ) {
     return null;
   }
+  let daily: DailyForecastItem[] | undefined;
+  if (Array.isArray(raw.daily)) {
+    const validDays: DailyForecastItem[] = [];
+    for (const d of raw.daily.slice(0, 7)) {
+      if (
+        isRecord(d) &&
+        typeof d.date === 'string' &&
+        DATE_KEY_RE.test(d.date) &&
+        typeof d.weatherCode === 'number' &&
+        Number.isFinite(d.weatherCode) &&
+        typeof d.tempMin === 'number' &&
+        Number.isFinite(d.tempMin) &&
+        typeof d.tempMax === 'number' &&
+        Number.isFinite(d.tempMax)
+      ) {
+        validDays.push({
+          date: d.date,
+          weatherCode: d.weatherCode,
+          tempMin: d.tempMin,
+          tempMax: d.tempMax,
+        });
+      }
+    }
+    if (validDays.length > 0) daily = validDays;
+  }
+
   return {
     cityName: raw.cityName.trim().slice(0, 60),
     latitude: raw.latitude as number,
@@ -207,6 +302,7 @@ export function sanitizeWeatherCache(raw: unknown): WeatherCache | null {
     tempMin: raw.tempMin as number,
     tempMax: raw.tempMax as number,
     fetchedAt: raw.fetchedAt as number,
+    ...(daily ? { daily } : {}),
   };
 }
 
@@ -240,7 +336,8 @@ export function validateBackupPayload(
       return { ok: false, error: 'عنوان یکی از سایت‌های دسترسی سریع خالی است.' };
     }
     const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 48) : `qa-${quickAccess.length}`;
-    quickAccess.push({ id, title, url: cleanUrl });
+    const spaceId = typeof item.spaceId === 'string' && item.spaceId.trim() ? item.spaceId.trim().slice(0, 24) : undefined;
+    quickAccess.push(spaceId ? { id, title, url: cleanUrl, spaceId } : { id, title, url: cleanUrl });
   }
 
   const todos: TodoItem[] = [];
@@ -261,6 +358,9 @@ export function validateBackupPayload(
     settings.background.kind = 'solid';
   }
 
+  const calendarEvents =
+    raw.calendarEvents !== undefined ? (sanitizeCalendarEvents(raw.calendarEvents) ?? []) : [];
+
   return {
     ok: true,
     data: {
@@ -271,6 +371,7 @@ export function validateBackupPayload(
       quickAccess,
       todos,
       notes: raw.notes.slice(0, MAX_NOTES_LENGTH),
+      calendarEvents,
     },
   };
 }

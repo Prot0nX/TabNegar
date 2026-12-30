@@ -1,9 +1,18 @@
-import { applyInstantMode, clear, el } from '../core/dom';
+import {
+  PERSIAN_WEEKDAYS_LONG,
+  getPersianWeekdayIndex,
+} from '../calendar/jalali';
+import {
+  anchorPopoverToTrigger,
+  applyInstantMode,
+  clear,
+  clearInstantAfterFrame,
+  el,
+} from '../core/dom';
 import { icon, type WeatherIconName } from '../core/icons';
 import { formatDigits, pad2 } from '../core/numerals';
 import type { Store } from '../core/store';
-import type { CityLocation, WeatherCache } from '../core/types';
-import { findFuzzyIranCities, normalizePersianCityText } from './iran-cities';
+import type { CityLocation, DailyForecastItem, WeatherCache } from '../core/types';
 
 export const WEATHER_TTL_MS = 30 * 60 * 1000;
 const WEATHER_TIMEOUT_MS = 6000;
@@ -44,6 +53,7 @@ export function isWeatherStale(
   nowMs = Date.now()
 ): boolean {
   if (!cache) return true;
+  if (!cache.daily || cache.daily.length < 2) return true;
   if (
     Math.abs(cache.latitude - city.latitude) > 0.02 ||
     Math.abs(cache.longitude - city.longitude) > 0.02 ||
@@ -87,7 +97,7 @@ export async function fetchWeather(
     `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(city.latitude)}` +
     `&longitude=${encodeURIComponent(city.longitude)}` +
     `&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day` +
-    `&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`;
+    `&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5`;
 
   const response = await fetchWithTimeout(url, fetchImpl, WEATHER_TIMEOUT_MS, signal);
   if (!response.ok) {
@@ -103,6 +113,8 @@ export async function fetchWeather(
       is_day?: unknown;
     };
     daily?: {
+      time?: unknown[];
+      weather_code?: unknown[];
       temperature_2m_min?: unknown[];
       temperature_2m_max?: unknown[];
     };
@@ -111,6 +123,8 @@ export async function fetchWeather(
   const cur = data?.current;
   const minArr = data?.daily?.temperature_2m_min;
   const maxArr = data?.daily?.temperature_2m_max;
+  const timeArr = data?.daily?.time;
+  const codeArr = data?.daily?.weather_code;
 
   if (
     !cur ||
@@ -126,6 +140,30 @@ export async function fetchWeather(
     throw new Error('Malformed Open-Meteo payload');
   }
 
+  const daily: DailyForecastItem[] = [];
+  if (Array.isArray(timeArr) && Array.isArray(codeArr)) {
+    const count = Math.min(5, timeArr.length, codeArr.length, minArr.length, maxArr.length);
+    for (let i = 0; i < count; i++) {
+      const date = timeArr[i];
+      const wCode = codeArr[i];
+      const tMin = minArr[i];
+      const tMax = maxArr[i];
+      if (
+        typeof date === 'string' &&
+        typeof wCode === 'number' &&
+        typeof tMin === 'number' &&
+        typeof tMax === 'number'
+      ) {
+        daily.push({
+          date,
+          weatherCode: wCode,
+          tempMin: Math.round(tMin),
+          tempMax: Math.round(tMax),
+        });
+      }
+    }
+  }
+
   return {
     cityName: city.name,
     latitude: city.latitude,
@@ -138,6 +176,7 @@ export async function fetchWeather(
     tempMin: Math.round(minArr[0]),
     tempMax: Math.round(maxArr[0]),
     fetchedAt: Date.now(),
+    ...(daily.length > 0 ? { daily } : {}),
   };
 }
 
@@ -213,6 +252,8 @@ export async function searchCitiesWithSuggestions(
   const trimmed = query.trim();
   if (trimmed.length < 2) return { cities: [], suggestedFromTypo: false };
 
+  // Lazy-load the 150-city Persian fuzzy index only when user actually searches a city
+  const { findFuzzyIranCities, normalizePersianCityText } = await import('./iran-cities');
   const normalized = normalizePersianCityText(trimmed);
   const localMatches = findFuzzyIranCities(trimmed, 5);
   const exactLocal = localMatches.filter((m) => m.exact).map((m) => m.city);
@@ -499,7 +540,43 @@ export function mountWeather(
       )
     );
 
-    popoverEl.append(head, stats, foot);
+    let forecastEl: HTMLElement | null = null;
+    if (weatherCache.daily && weatherCache.daily.length > 1) {
+      forecastEl = el('div', {
+        className: 'weather-forecast-strip',
+        attrs: { 'aria-label': 'پیش‌بینی ۵ روز آینده' },
+      });
+      weatherCache.daily.slice(0, 5).forEach((day, idx) => {
+        const [y, m, d] = day.date.split('-').map(Number);
+        const dayLabel =
+          idx === 0
+            ? 'امروز'
+            : y && m && d
+              ? (PERSIAN_WEEKDAYS_LONG[getPersianWeekdayIndex(new Date(y, m - 1, d))] ?? '').slice(0, 8)
+              : '';
+        const dayMapped = mapWmoCode(day.weatherCode, true);
+        forecastEl!.appendChild(
+          el(
+            'div',
+            { className: 'weather-forecast-day' },
+            el('span', { className: 'weather-forecast-label', text: dayLabel }),
+            icon(dayMapped.icon, 16),
+            el(
+              'span',
+              { className: 'weather-forecast-temps' },
+              formatTemp(day.tempMax, numerals),
+              el('span', { className: 'weather-forecast-min' }, formatTemp(day.tempMin, numerals))
+            )
+          )
+        );
+      });
+    }
+
+    if (forecastEl) {
+      popoverEl.append(head, stats, forecastEl, foot);
+    } else {
+      popoverEl.append(head, stats, foot);
+    }
   }
 
   async function refresh(force = false): Promise<void> {
@@ -533,7 +610,11 @@ export function mountWeather(
   popoverEl.addEventListener('toggle', () => {
     const open = popoverEl.matches(':popover-open');
     triggerBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (open) renderPopover();
+    if (open) {
+      renderPopover();
+      anchorPopoverToTrigger(popoverEl, triggerBtn, 'start');
+      clearInstantAfterFrame(popoverEl);
+    }
   });
 
   triggerBtn.addEventListener('click', () => {

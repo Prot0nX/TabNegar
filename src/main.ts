@@ -15,6 +15,7 @@ import { showToast } from './core/toast';
 import { mountBookmarksDrawer } from './features/bookmarks';
 import { mountClock } from './features/clock';
 import { mountNotesDrawer } from './features/notes';
+import { mountPomodoro } from './features/pomodoro';
 import { mountQuickAccess } from './features/quick-access';
 import { mountSearch } from './features/search';
 import { mountSettingsDrawer } from './features/settings';
@@ -115,6 +116,33 @@ async function bootstrap(): Promise<void> {
     tasksBadge
   );
 
+  const timerBtn = el(
+    'button',
+    {
+      className: 'chip-btn chip-btn-icon',
+      type: 'button',
+      title: 'تایمر تمرکز (T)',
+      attrs: {
+        'aria-haspopup': 'dialog',
+        'aria-expanded': 'false',
+        'aria-controls': 'timer-popover',
+        'aria-label': 'تایمر تمرکز پومودورو (میانبر T)',
+      },
+    },
+    icon('timer', 16)
+  );
+
+  const zenBtn = el(
+    'button',
+    {
+      className: 'chip-btn chip-btn-icon',
+      type: 'button',
+      title: 'حالت تمرکز Zen (Z)',
+      attrs: { 'aria-label': 'فعال کردن حالت تمرکز Zen (میانبر Z)' },
+    },
+    icon('eye', 16)
+  );
+
   const settingsBtn = el(
     'button',
     {
@@ -134,10 +162,24 @@ async function bootstrap(): Promise<void> {
     'header',
     { className: 'topbar' },
     el('div', { className: 'topbar-group' }, dateChipBtn, weatherChipBtn),
-    el('div', { className: 'topbar-group' }, bookmarksBtn, notesBtn, settingsBtn)
+    el('div', { className: 'topbar-group' }, bookmarksBtn, notesBtn, timerBtn, zenBtn, settingsBtn)
   );
 
   const stage = el('main', { className: 'stage' });
+  const zenTimerEl = el('div', { className: 'timer-zen-pill', hidden: true });
+  const zenExitBtn = el(
+    'button',
+    {
+      id: 'zen-exit-btn',
+      className: 'chip-btn zen-exit-btn',
+      type: 'button',
+      hidden: true,
+      attrs: { 'aria-label': 'خروج از حالت تمرکز Zen' },
+    },
+    icon('eye-off', 15),
+    el('span', { text: 'خروج از تمرکز' }),
+    el('kbd', { className: 'kbd-hint', text: 'Z' })
+  );
 
   // Top-layer popovers & slide-over drawers
   const calendarPopover = el('div', {
@@ -154,6 +196,14 @@ async function bootstrap(): Promise<void> {
     popover: 'auto',
     role: 'dialog',
     attrs: { 'aria-label': 'جزئیات آب‌وهوا' },
+  });
+
+  const timerPopover = el('div', {
+    id: 'timer-popover',
+    className: 'tn-popover timer-popover',
+    popover: 'auto',
+    role: 'dialog',
+    attrs: { 'aria-label': 'تایمر تمرکز پومودورو' },
   });
 
   const bookmarksDialog = el('dialog', {
@@ -177,10 +227,11 @@ async function bootstrap(): Promise<void> {
     attrs: { 'aria-label': 'تنظیمات و شخصی‌سازی' },
   });
 
-  app.append(header, stage);
+  app.append(header, stage, zenExitBtn);
   document.body.append(
     calendarPopover,
     weatherPopover,
+    timerPopover,
     bookmarksDialog,
     notesDialog,
     settingsDialog
@@ -192,6 +243,7 @@ async function bootstrap(): Promise<void> {
 
   // Mount center stage
   mountClock(stage, store);
+  stage.appendChild(zenTimerEl);
 
   let getBookmarksRef = () => [] as ReturnType<typeof bookmarks.getFlatBookmarks>;
   const search = mountSearch(stage, store, () => getBookmarksRef());
@@ -199,6 +251,7 @@ async function bootstrap(): Promise<void> {
 
   // Mount popovers & drawers
   const calendar = mountCalendar(dateChipBtn, calendarPopover, store);
+  const pomodoro = mountPomodoro(timerBtn, timerPopover, zenTimerEl, store);
   const bookmarks = mountBookmarksDrawer(
     bookmarksDialog,
     bookmarksBtn,
@@ -251,9 +304,24 @@ async function bootstrap(): Promise<void> {
   document.addEventListener('visibilitychange', syncPageHidden);
   syncPageHidden();
 
+  let zenActive = false;
+
+  function setZenMode(next: boolean): void {
+    zenActive = next;
+    document.documentElement.dataset.zen = next ? 'true' : 'false';
+    zenExitBtn.hidden = !next;
+    if (next) {
+      closeAllOverlays(true);
+    }
+  }
+
+  zenBtn.addEventListener('click', () => setZenMode(true));
+  zenExitBtn.addEventListener('click', () => setZenMode(false));
+
   function closeAllOverlays(instant: boolean): void {
     calendar.close(instant);
     weather.close(instant);
+    pomodoro.close(instant);
     bookmarks.close(instant);
     notes.close(instant);
     settings.close(instant);
@@ -262,37 +330,58 @@ async function bootstrap(): Promise<void> {
 
   bindGlobalShortcuts({
     onSearch: () => {
+      if (zenActive) setZenMode(false);
       closeAllOverlays(true);
       search.focus();
     },
     onCalendar: () => {
       if (quickAccess.isModalOpen()) return;
+      if (zenActive) setZenMode(false);
       const wasOpen = calendar.isOpen();
       closeAllOverlays(true);
       if (!wasOpen) calendar.toggle(true);
     },
     onBookmarks: () => {
       if (quickAccess.isModalOpen()) return;
+      if (zenActive) setZenMode(false);
       const wasOpen = bookmarks.isOpen();
       closeAllOverlays(true);
       if (!wasOpen) bookmarks.open(true);
     },
     onNotes: () => {
       if (quickAccess.isModalOpen()) return;
+      if (zenActive) setZenMode(false);
       const wasOpen = notes.isOpen();
       closeAllOverlays(true);
       if (!wasOpen) notes.open(true);
     },
+    onTimer: () => {
+      if (quickAccess.isModalOpen()) return;
+      if (zenActive) setZenMode(false);
+      const wasOpen = pomodoro.isOpen();
+      closeAllOverlays(true);
+      if (!wasOpen) pomodoro.toggle(true);
+    },
+    onZen: () => {
+      if (quickAccess.isModalOpen()) return;
+      setZenMode(!zenActive);
+    },
     onSettings: () => {
       if (quickAccess.isModalOpen()) return;
+      if (zenActive) setZenMode(false);
       const wasOpen = settings.isOpen();
       closeAllOverlays(true);
       if (!wasOpen) settings.open(true);
     },
     onEscape: () => {
+      if (zenActive) {
+        setZenMode(false);
+        return;
+      }
       if (
         quickAccess.isModalOpen() ||
         calendar.isOpen() ||
+        pomodoro.isOpen() ||
         bookmarks.isOpen() ||
         notes.isOpen() ||
         settings.isOpen()

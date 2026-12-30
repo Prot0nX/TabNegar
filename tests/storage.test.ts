@@ -320,4 +320,36 @@ describe('backup validation and store reset separation (Review Focus #3)', () =>
     expect(res.ok).toBe(true);
     expect(store.getState().weatherCache).toBeNull();
   });
+
+  it('shards personal calendar events safely and keeps v1 backups backward-compatible', async () => {
+    const syncArea = createQuotaMemoryArea(8192);
+    const localArea = createQuotaMemoryArea();
+    const storage = createStorageService({ sync: syncArea, local: localArea });
+    const store = createStore(storage);
+    await store.init();
+
+    const ok = await store.setCalendarEvents([
+      { id: 'ev-1', dateKey: '1405-10-09', title: 'جلسه برنامه‌ریزی محصول' },
+      { id: 'ev-2', dateKey: '1405-10-15', title: 'تولد دوست قدیمی' },
+    ]);
+    expect(ok).toBe(true);
+
+    const reloaded = await storage.loadAll();
+    expect(reloaded.calendarEvents).toHaveLength(2);
+    expect(reloaded.calendarEvents[0]?.title).toBe('جلسه برنامه‌ریزی محصول');
+
+    // Legacy v1 backup without calendarEvents or quickAccessSpaces still imports cleanly
+    const legacyBackup = {
+      app: 'tabnegar',
+      schemaVersion: 1,
+      exportedAt: '2026-12-30T10:00:00Z',
+      settings: { theme: 'dark', accent: 'emerald' },
+      quickAccess: [{ id: 'q1', title: 'گیت‌هاب', url: 'https://github.com/' }],
+      todos: [],
+      notes: 'یادداشت قدیمی',
+    };
+    const res = await store.importBackup(legacyBackup);
+    expect(res.ok).toBe(true);
+    expect(store.getState().settings.quickAccessSpaces.length).toBeGreaterThanOrEqual(1);
+  });
 });
