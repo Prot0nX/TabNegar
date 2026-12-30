@@ -98,8 +98,8 @@
 <div dir="ltr" align="left">
 
 ```bash
-git clone https://github.com/Prot0nX/tabnegar-newtab.git
-cd tabnegar-newtab
+git clone https://github.com/Prot0nX/TabNegar.git
+cd TabNegar
 npm install
 npm run build
 ```
@@ -186,8 +186,8 @@ Zero analytics, zero trackers, zero external font/CSS CDNs. The only optional ne
 ### 🚀 Installation (Chrome — Load Unpacked)
 
 ```bash
-git clone https://github.com/Prot0nX/tabnegar-newtab.git
-cd tabnegar-newtab
+git clone https://github.com/Prot0nX/TabNegar.git
+cd TabNegar
 npm install
 npm run build
 ```
@@ -211,8 +211,6 @@ npm run preview   # Preview dist/ at http://127.0.0.1:4173
 
 - [راهنمای کامل فارسی (`docs/GUIDE.fa.md`)](./docs/GUIDE.fa.md)
 - [Full English Guide (`docs/GUIDE.en.md`)](./docs/GUIDE.en.md)
-- [Design System (`DESIGN.md`)](./DESIGN.md)
-- [Product Context (`PRODUCT.md`)](./PRODUCT.md)
 - Licensed under the [MIT License](./LICENSE).
 
 </div>

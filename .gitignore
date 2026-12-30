@@ -1,7 +1,19 @@
 node_modules/
 dist/
-.superpowers/
-.impeccable/review/
 *.log
 .DS_Store
 Thumbs.db
+
+# AI / agent tooling & local planning artifacts
+.impeccable/
+.superpowers/
+docs/superpowers/
+PRODUCT.md
+DESIGN.md
+.agents/
+.agent/
+.claude/
+.cursor/
+.gemini/
+AGENTS.md
+CLAUDE.md

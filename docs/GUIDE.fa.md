@@ -15,8 +15,8 @@
 <div dir="ltr" align="left">
 
 ```bash
-git clone https://github.com/Prot0nX/tabnegar-newtab.git
-cd tabnegar-newtab
+git clone https://github.com/Prot0nX/TabNegar.git
+cd TabNegar
 npm install
 npm run build
 ```
