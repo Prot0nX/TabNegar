@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import {
+  WEATHER_TTL_MS,
+  fetchWeather,
+  isWeatherStale,
+  mapWmoCode,
+  searchCities,
+} from '../src/features/weather';
+import { DEFAULT_CITY, type WeatherCache } from '../src/core/types';
+
+describe('WMO weather code mapping', () => {
+  it('maps day/night clear, cloudy, rain, snow, fog, and storm codes cleanly', () => {
+    expect(mapWmoCode(0, true)).toEqual({ label: 'آفتابی', icon: 'sun' });
+    expect(mapWmoCode(0, false)).toEqual({ label: 'صاف', icon: 'moon' });
+    expect(mapWmoCode(2, true)).toEqual({ label: 'نیمه‌ابری', icon: 'cloud-sun' });
+    expect(mapWmoCode(2, false)).toEqual({ label: 'نیمه‌ابری', icon: 'cloud-moon' });
+    expect(mapWmoCode(45, true).icon).toBe('fog');
+    expect(mapWmoCode(61, true).icon).toBe('rain');
+    expect(mapWmoCode(73, true).icon).toBe('snow');
+    expect(mapWmoCode(95, true).icon).toBe('storm');
+  });
+});
+
+describe('Open-Meteo weather client and resilience (Review Focus #5)', () => {
+  it('parses valid Open-Meteo response into WeatherCache', async () => {
+    const mockFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          current: {
+            temperature_2m: 12.4,
+            apparent_temperature: 10.6,
+            relative_humidity_2m: 44,
+            weather_code: 1,
+            is_day: 1,
+          },
+          daily: {
+            temperature_2m_min: [4.2],
+            temperature_2m_max: [14.8],
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+
+    const cache = await fetchWeather(DEFAULT_CITY, mockFetch);
+    expect(cache.cityName).toBe('تهران');
+    expect(cache.temperature).toBe(12);
+    expect(cache.apparentTemperature).toBe(11);
+    expect(cache.humidity).toBe(44);
+    expect(cache.tempMin).toBe(4);
+    expect(cache.tempMax).toBe(15);
+    expect(cache.isDay).toBe(true);
+    expect(isWeatherStale(cache, DEFAULT_CITY, cache.fetchedAt + 1000)).toBe(false);
+    expect(isWeatherStale(cache, DEFAULT_CITY, cache.fetchedAt + WEATHER_TTL_MS + 1)).toBe(true);
+  });
+
+  it('rejects cleanly on HTTP 500, malformed JSON, and network errors without leaking raw crashes', async () => {
+    const err500: typeof fetch = async () => new Response('Server error', { status: 500 });
+    await expect(fetchWeather(DEFAULT_CITY, err500)).rejects.toThrow(/500|HTTP/);
+
+    const badJson: typeof fetch = async () =>
+      new Response('{"unexpected": true}', { status: 200 });
+    await expect(fetchWeather(DEFAULT_CITY, badJson)).rejects.toThrow();
+
+    const offline: typeof fetch = async () => {
+      throw new TypeError('Failed to fetch');
+    };
+    await expect(fetchWeather(DEFAULT_CITY, offline)).rejects.toThrow();
+  });
+
+  it('marks cache stale when user changes city', () => {
+    const cache: WeatherCache = {
+      cityName: 'تهران',
+      latitude: 35.6892,
+      longitude: 51.389,
+      temperature: 12,
+      apparentTemperature: 10,
+      humidity: 40,
+      weatherCode: 0,
+      isDay: true,
+      tempMin: 5,
+      tempMax: 15,
+      fetchedAt: Date.now(),
+    };
+    const isfahan = { name: 'اصفهان', latitude: 32.6546, longitude: 51.668 };
+    expect(isWeatherStale(cache, isfahan, cache.fetchedAt)).toBe(true);
+  });
+
+  it('searches cities and skips queries shorter than 2 chars', async () => {
+    let called = false;
+    const mockFetch: typeof fetch = async () => {
+      called = true;
+      return new Response(
+        JSON.stringify({
+          results: [
+            { name: 'شیراز', admin1: 'فارس', country: 'ایران', latitude: 29.5926, longitude: 52.5836 },
+          ],
+        }),
+        { status: 200 }
+      );
+    };
+
+    expect(await searchCities('ش', mockFetch)).toEqual([]);
+    expect(called).toBe(false);
+
+    const results = await searchCities('شیراز', mockFetch);
+    expect(results).toHaveLength(1);
+    expect(results[0]).toEqual({
+      name: 'شیراز',
+      region: 'فارس، ایران',
+      latitude: 29.5926,
+      longitude: 52.5836,
+    });
+  });
+});

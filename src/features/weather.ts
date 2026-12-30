@@ -1,0 +1,422 @@
+import { applyInstantMode, clear, el } from '../core/dom';
+import { icon, type WeatherIconName } from '../core/icons';
+import { formatDigits, pad2 } from '../core/numerals';
+import type { Store } from '../core/store';
+import type { CityLocation, WeatherCache } from '../core/types';
+
+export const WEATHER_TTL_MS = 30 * 60 * 1000;
+const WEATHER_TIMEOUT_MS = 6000;
+
+export function mapWmoCode(
+  code: number,
+  isDay: boolean
+): { label: string; icon: WeatherIconName } {
+  if (code === 0) {
+    return isDay ? { label: 'آفتابی', icon: 'sun' } : { label: 'صاف', icon: 'moon' };
+  }
+  if (code === 1 || code === 2) {
+    return isDay
+      ? { label: 'نیمه‌ابری', icon: 'cloud-sun' }
+      : { label: 'نیمه‌ابری', icon: 'cloud-moon' };
+  }
+  if (code === 3) {
+    return { label: 'ابری', icon: 'cloud' };
+  }
+  if (code === 45 || code === 48) {
+    return { label: 'مه‌آلود', icon: 'fog' };
+  }
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) {
+    return { label: 'بارانی', icon: 'rain' };
+  }
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) {
+    return { label: 'برفی', icon: 'snow' };
+  }
+  if (code >= 95 && code <= 99) {
+    return { label: 'رعدوبرق', icon: 'storm' };
+  }
+  return { label: 'ملایم', icon: 'cloud' };
+}
+
+export function isWeatherStale(
+  cache: WeatherCache | null,
+  city: CityLocation,
+  nowMs = Date.now()
+): boolean {
+  if (!cache) return true;
+  if (
+    Math.abs(cache.latitude - city.latitude) > 0.02 ||
+    Math.abs(cache.longitude - city.longitude) > 0.02 ||
+    cache.cityName !== city.name
+  ) {
+    return true;
+  }
+  return nowMs - cache.fetchedAt > WEATHER_TTL_MS;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  fetchImpl: typeof fetch,
+  timeoutMs = WEATHER_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchImpl(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchWeather(
+  city: CityLocation,
+  fetchImpl: typeof fetch = fetch
+): Promise<WeatherCache> {
+  const url =
+    `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(city.latitude)}` +
+    `&longitude=${encodeURIComponent(city.longitude)}` +
+    `&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day` +
+    `&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`;
+
+  const response = await fetchWithTimeout(url, fetchImpl);
+  if (!response.ok) {
+    throw new Error(`Open-Meteo HTTP ${response.status}`);
+  }
+
+  const data = (await response.json()) as {
+    current?: {
+      temperature_2m?: unknown;
+      apparent_temperature?: unknown;
+      relative_humidity_2m?: unknown;
+      weather_code?: unknown;
+      is_day?: unknown;
+    };
+    daily?: {
+      temperature_2m_min?: unknown[];
+      temperature_2m_max?: unknown[];
+    };
+  };
+
+  const cur = data?.current;
+  const minArr = data?.daily?.temperature_2m_min;
+  const maxArr = data?.daily?.temperature_2m_max;
+
+  if (
+    !cur ||
+    typeof cur.temperature_2m !== 'number' ||
+    typeof cur.apparent_temperature !== 'number' ||
+    typeof cur.relative_humidity_2m !== 'number' ||
+    typeof cur.weather_code !== 'number' ||
+    !Array.isArray(minArr) ||
+    !Array.isArray(maxArr) ||
+    typeof minArr[0] !== 'number' ||
+    typeof maxArr[0] !== 'number'
+  ) {
+    throw new Error('Malformed Open-Meteo payload');
+  }
+
+  return {
+    cityName: city.name,
+    latitude: city.latitude,
+    longitude: city.longitude,
+    temperature: Math.round(cur.temperature_2m),
+    apparentTemperature: Math.round(cur.apparent_temperature),
+    humidity: Math.round(cur.relative_humidity_2m),
+    weatherCode: cur.weather_code,
+    isDay: cur.is_day === 1,
+    tempMin: Math.round(minArr[0]),
+    tempMax: Math.round(maxArr[0]),
+    fetchedAt: Date.now(),
+  };
+}
+
+export async function searchCities(
+  query: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<CityLocation[]> {
+  const trimmed = query.trim();
+  if (trimmed.length < 2) return [];
+
+  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+    trimmed
+  )}&count=5&language=fa&format=json`;
+
+  const response = await fetchWithTimeout(url, fetchImpl);
+  if (!response.ok) {
+    throw new Error(`Geocoding HTTP ${response.status}`);
+  }
+
+  const data = (await response.json()) as {
+    results?: Array<{
+      name?: unknown;
+      admin1?: unknown;
+      country?: unknown;
+      latitude?: unknown;
+      longitude?: unknown;
+    }>;
+  };
+
+  if (!Array.isArray(data?.results)) return [];
+
+  const out: CityLocation[] = [];
+  for (const item of data.results) {
+    if (
+      typeof item.name === 'string' &&
+      typeof item.latitude === 'number' &&
+      typeof item.longitude === 'number'
+    ) {
+      const regionParts = [item.admin1, item.country].filter(
+        (p): p is string => typeof p === 'string' && p.trim().length > 0
+      );
+      out.push({
+        name: item.name,
+        region: regionParts.length > 0 ? regionParts.join('، ') : undefined,
+        latitude: item.latitude,
+        longitude: item.longitude,
+      });
+    }
+  }
+  return out;
+}
+
+export function mountWeather(
+  triggerBtn: HTMLButtonElement,
+  popoverEl: HTMLElement,
+  store: Store,
+  onOpenSettingsCity: () => void
+): { refresh(force?: boolean): Promise<void>; close(instant?: boolean): void } {
+  let loading = false;
+  let offlineError = false;
+
+  function renderChip(): void {
+    const { settings, weatherCache } = store.getState();
+    triggerBtn.hidden = !settings.visibility.weather;
+    if (triggerBtn.hidden) return;
+
+    clear(triggerBtn);
+    if (weatherCache) {
+      const mapped = mapWmoCode(weatherCache.weatherCode, weatherCache.isDay);
+      triggerBtn.append(
+        icon(mapped.icon, 16),
+        el('span', {
+          text: `${formatDigits(weatherCache.temperature, settings.numerals)}°`,
+        }),
+        el('span', {
+          className: 'chip-meta chip-label-hide-sm',
+          text: weatherCache.cityName,
+        })
+      );
+    } else if (loading) {
+      triggerBtn.append(icon('cloud-sun', 16), el('span', { className: 'weather-skeleton' }));
+    } else {
+      triggerBtn.append(
+        icon('cloud', 16),
+        el('span', {
+          className: 'chip-meta',
+          text: offlineError ? `آفلاین · ${settings.weatherCity.name}` : settings.weatherCity.name,
+        })
+      );
+    }
+  }
+
+  function renderPopover(): void {
+    const { settings, weatherCache } = store.getState();
+    const { numerals } = settings;
+    clear(popoverEl);
+
+    if (!weatherCache) {
+      popoverEl.append(
+        el(
+          'div',
+          { className: 'empty-state', attrs: { style: 'padding-block: 16px;' } },
+          icon('cloud', 24),
+          el('div', {
+            text: offlineError
+              ? 'دریافت وضعیت آب‌وهوا ممکن نشد. اتصال اینترنت را بررسی کنید.'
+              : 'در حال دریافت وضعیت آب‌وهوا…',
+          }),
+          el(
+            'div',
+            { className: 'modal-actions-end' },
+            el('button', {
+              className: 'btn',
+              type: 'button',
+              text: 'تلاش مجدد',
+              on: { click: () => void refresh(true) },
+            }),
+            el('button', {
+              className: 'btn btn-ghost',
+              type: 'button',
+              text: 'تغییر شهر',
+              on: {
+                click: () => {
+                  popoverEl.hidePopover();
+                  onOpenSettingsCity();
+                },
+              },
+            })
+          )
+        )
+      );
+      return;
+    }
+
+    const mapped = mapWmoCode(weatherCache.weatherCode, weatherCache.isDay);
+    const updatedDate = new Date(weatherCache.fetchedAt);
+    const updatedStr = formatDigits(
+      `${pad2(updatedDate.getHours())}:${pad2(updatedDate.getMinutes())}`,
+      numerals
+    );
+
+    const head = el(
+      'div',
+      { className: 'weather-pop-head' },
+      el(
+        'div',
+        undefined,
+        el('div', { className: 'drawer-title', text: weatherCache.cityName }),
+        el('div', { className: 'chip-meta', text: mapped.label })
+      ),
+      el(
+        'div',
+        { className: 'modal-actions-end' },
+        icon(mapped.icon, 26),
+        el('span', {
+          className: 'weather-pop-temp',
+          text: `${formatDigits(weatherCache.temperature, numerals)}°`,
+        })
+      )
+    );
+
+    const stats = el(
+      'div',
+      { className: 'weather-pop-grid' },
+      el(
+        'div',
+        { className: 'weather-stat' },
+        el('span', { className: 'weather-stat-label', text: 'دمای حسی' }),
+        el('span', {
+          className: 'weather-stat-val',
+          text: `${formatDigits(weatherCache.apparentTemperature, numerals)}°`,
+        })
+      ),
+      el(
+        'div',
+        { className: 'weather-stat' },
+        el('span', { className: 'weather-stat-label', text: 'رطوبت' }),
+        el('span', {
+          className: 'weather-stat-val',
+          text: `${formatDigits(weatherCache.humidity, numerals)}٪`,
+        })
+      ),
+      el(
+        'div',
+        { className: 'weather-stat' },
+        el('span', { className: 'weather-stat-label', text: 'بیشینه امروز' }),
+        el('span', {
+          className: 'weather-stat-val',
+          text: `${formatDigits(weatherCache.tempMax, numerals)}°`,
+        })
+      ),
+      el(
+        'div',
+        { className: 'weather-stat' },
+        el('span', { className: 'weather-stat-label', text: 'کمینه امروز' }),
+        el('span', {
+          className: 'weather-stat-val',
+          text: `${formatDigits(weatherCache.tempMin, numerals)}°`,
+        })
+      )
+    );
+
+    const foot = el(
+      'div',
+      { className: 'weather-pop-foot' },
+      el('span', {
+        className: 'cal-note',
+        text: offlineError
+          ? `آخرین داده کش (${updatedStr})`
+          : `به‌روزرسانی ${updatedStr}`,
+      }),
+      el(
+        'div',
+        { className: 'modal-actions-end' },
+        el(
+          'button',
+          {
+            className: 'btn-icon',
+            type: 'button',
+            title: 'به‌روزرسانی',
+            disabled: loading,
+            attrs: { 'aria-label': 'به‌روزرسانی آب‌وهوا' },
+            on: { click: () => void refresh(true) },
+          },
+          icon('refresh', 15)
+        ),
+        el('button', {
+          className: 'btn btn-ghost',
+          type: 'button',
+          text: 'تغییر شهر',
+          on: {
+            click: () => {
+              popoverEl.hidePopover();
+              onOpenSettingsCity();
+            },
+          },
+        })
+      )
+    );
+
+    popoverEl.append(head, stats, foot);
+  }
+
+  async function refresh(force = false): Promise<void> {
+    const { settings, weatherCache } = store.getState();
+    if (!settings.visibility.weather) return;
+    if (!force && !isWeatherStale(weatherCache, settings.weatherCity)) return;
+    if (loading) return;
+
+    loading = true;
+    offlineError = false;
+    renderChip();
+    if (popoverEl.matches(':popover-open')) renderPopover();
+
+    try {
+      const fresh = await fetchWeather(settings.weatherCity);
+      offlineError = false;
+      await store.setWeatherCache(fresh);
+    } catch {
+      offlineError = true;
+    } finally {
+      loading = false;
+      renderChip();
+      if (popoverEl.matches(':popover-open')) renderPopover();
+    }
+  }
+
+  popoverEl.addEventListener('toggle', () => {
+    const open = popoverEl.matches(':popover-open');
+    triggerBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) renderPopover();
+  });
+
+  triggerBtn.addEventListener('click', () => {
+    applyInstantMode(popoverEl, false);
+    popoverEl.togglePopover();
+  });
+
+  store.subscribe(() => {
+    renderChip();
+    if (popoverEl.matches(':popover-open')) renderPopover();
+  });
+
+  renderChip();
+
+  return {
+    refresh,
+    close(instant = false) {
+      if (!popoverEl.matches(':popover-open')) return;
+      applyInstantMode(popoverEl, instant);
+      popoverEl.hidePopover();
+    },
+  };
+}
