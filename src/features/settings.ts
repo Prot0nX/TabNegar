@@ -18,7 +18,7 @@ import type {
   NumeralSystem,
   ThemeMode,
 } from '../core/types';
-import { searchCities } from './weather';
+import { searchCitiesWithSuggestions } from './weather';
 import {
   WEATHER_PREVIEW_OPTIONS,
   type AtmosphereController,
@@ -100,6 +100,7 @@ export function mountSettingsDrawer(
   enableDialogBackdropFallback(dialog);
 
   let citySearchResults: CityLocation[] = [];
+  let citySuggestedFromTypo = false;
   let citySearching = false;
   let cityError = '';
   let cityQueryText = '';
@@ -599,20 +600,25 @@ export function mountSettingsDrawer(
             if (q.length < 2) {
               cityError = 'حداقل ۲ حرف از نام شهر را وارد کنید.';
               citySearchResults = [];
+              citySuggestedFromTypo = false;
               render();
               return;
             }
             citySearching = true;
             cityError = '';
+            citySuggestedFromTypo = false;
             render();
             try {
-              citySearchResults = await searchCities(q);
+              const res = await searchCitiesWithSuggestions(q);
+              citySearchResults = res.cities;
+              citySuggestedFromTypo = res.suggestedFromTypo;
               if (citySearchResults.length === 0) {
-                cityError = 'شهری با این نام پیدا نشد. نام انگلیسی یا فارسی شهر را امتحان کنید.';
+                cityError = 'شهری با این نام پیدا نشد. املای فارسی یا انگلیسی شهر را بررسی کنید.';
               }
             } catch {
               cityError = 'جستجوی شهر ممکن نشد. اتصال اینترنت را بررسی کنید.';
               citySearchResults = [];
+              citySuggestedFromTypo = false;
             } finally {
               citySearching = false;
               render();
@@ -653,6 +659,14 @@ export function mountSettingsDrawer(
 
     if (citySearchResults.length > 0) {
       const resultsBox = el('div', { className: 'city-results' });
+      if (citySuggestedFromTypo) {
+        resultsBox.appendChild(
+          el('span', {
+            className: 'field-label',
+            text: 'نتیجه دقیقی پیدا نشد — منظورتان یکی از این شهرها بود؟',
+          })
+        );
+      }
       for (const city of citySearchResults) {
         resultsBox.appendChild(
           el(
@@ -663,6 +677,7 @@ export function mountSettingsDrawer(
               on: {
                 click: async () => {
                   citySearchResults = [];
+                  citySuggestedFromTypo = false;
                   cityQueryText = '';
                   cityError = '';
                   await store.updateSettings({ weatherCity: city });

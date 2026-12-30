@@ -5,6 +5,7 @@ import {
   fetchWeather,
   isWeatherStale,
   mapWmoCode,
+  searchCitiesWithSuggestions,
   searchCities,
 } from '../src/features/weather';
 import { DEFAULT_CITY, type WeatherCache } from '../src/core/types';
@@ -111,6 +112,36 @@ describe('Open-Meteo weather client and resilience (Review Focus #5)', () => {
       latitude: 29.5926,
       longitude: 52.5836,
     });
+  });
+
+  it('detects Persian typos like بندامام خمینی, اصفهات, یشراز, and تهرانن and suggests closest cities', async () => {
+    const emptyApi: typeof fetch = async () =>
+      new Response(JSON.stringify({}), { status: 200 });
+
+    const bandar = await searchCitiesWithSuggestions('بندامام خمینی', emptyApi);
+    expect(bandar.suggestedFromTypo).toBe(true);
+    expect(bandar.cities[0]?.name).toBe('بندر امام خمینی');
+
+    const isfahan = await searchCitiesWithSuggestions('اصفهات', emptyApi);
+    expect(isfahan.suggestedFromTypo).toBe(true);
+    expect(isfahan.cities[0]?.name).toBe('اصفهان');
+
+    const shiraz = await searchCitiesWithSuggestions('یشراز', emptyApi);
+    expect(shiraz.suggestedFromTypo).toBe(true);
+    expect(shiraz.cities[0]?.name).toBe('شیراز');
+
+    const tehran = await searchCitiesWithSuggestions('تهرانن', emptyApi);
+    expect(tehran.suggestedFromTypo).toBe(true);
+    expect(tehran.cities[0]?.name).toBe('تهران');
+
+    // Exact match without space (بندرعباس / بندر عباس) should match cleanly without typo warning
+    const abbas = await searchCitiesWithSuggestions('بندرعباس', emptyApi);
+    expect(abbas.suggestedFromTypo).toBe(false);
+    expect(abbas.cities[0]?.name).toBe('بندرعباس');
+
+    // Unrelated gibberish should return no false suggestions
+    const gibberish = await searchCitiesWithSuggestions('قغثصضطظ', emptyApi);
+    expect(gibberish.cities).toEqual([]);
   });
 
   it('aborts superseded city fetch and ignores stale responses on rapid city switch', async () => {

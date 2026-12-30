@@ -3,6 +3,7 @@ import { icon, type WeatherIconName } from '../core/icons';
 import { formatDigits, pad2 } from '../core/numerals';
 import type { Store } from '../core/store';
 import type { CityLocation, WeatherCache } from '../core/types';
+import { findFuzzyIranCities, normalizePersianCityText } from './iran-cities';
 
 export const WEATHER_TTL_MS = 30 * 60 * 1000;
 const WEATHER_TIMEOUT_MS = 6000;
@@ -140,15 +141,17 @@ export async function fetchWeather(
   };
 }
 
-export async function searchCities(
-  query: string,
-  fetchImpl: typeof fetch = fetch
-): Promise<CityLocation[]> {
-  const trimmed = query.trim();
-  if (trimmed.length < 2) return [];
+export interface CitySearchResult {
+  cities: CityLocation[];
+  suggestedFromTypo: boolean;
+}
 
+async function fetchOpenMeteoCities(
+  query: string,
+  fetchImpl: typeof fetch
+): Promise<CityLocation[]> {
   const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
-    trimmed
+    query
   )}&count=5&language=fa&format=json`;
 
   const response = await fetchWithTimeout(url, fetchImpl);
@@ -187,6 +190,92 @@ export async function searchCities(
     }
   }
   return out;
+}
+
+function mergeCityLists(primary: CityLocation[], secondary: CityLocation[], limit = 5): CityLocation[] {
+  const merged: CityLocation[] = [];
+  for (const city of [...primary, ...secondary]) {
+    const exists = merged.some(
+      (m) =>
+        Math.abs(m.latitude - city.latitude) < 0.12 &&
+        Math.abs(m.longitude - city.longitude) < 0.12
+    );
+    if (!exists) merged.push(city);
+    if (merged.length >= limit) break;
+  }
+  return merged;
+}
+
+export async function searchCitiesWithSuggestions(
+  query: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<CitySearchResult> {
+  const trimmed = query.trim();
+  if (trimmed.length < 2) return { cities: [], suggestedFromTypo: false };
+
+  const normalized = normalizePersianCityText(trimmed);
+  const localMatches = findFuzzyIranCities(trimmed, 5);
+  const exactLocal = localMatches.filter((m) => m.exact).map((m) => m.city);
+  const fuzzyLocal = localMatches.filter((m) => !m.exact).map((m) => m.city);
+
+  let apiCities: CityLocation[] = [];
+  let apiFailed = false;
+  try {
+    apiCities = await fetchOpenMeteoCities(normalized, fetchImpl);
+  } catch {
+    apiFailed = true;
+  }
+
+  // Exact online or local hits found
+  if (apiCities.length > 0 || exactLocal.length > 0) {
+    return {
+      cities: mergeCityLists(exactLocal, apiCities, 5),
+      suggestedFromTypo: false,
+    };
+  }
+
+  // Local Persian typo suggestions (e.g. "بندامام خمینی" -> "بندر امام خمینی")
+  if (fuzzyLocal.length > 0) {
+    return {
+      cities: fuzzyLocal.slice(0, 5),
+      suggestedFromTypo: true,
+    };
+  }
+
+  // Fallback query for non-Iranian / unlisted cities with minor typos (longest token or trimmed suffix)
+  if (!apiFailed) {
+    const tokens = normalized.split(' ').filter((t) => t.length >= 3);
+    const fallbackTerm =
+      tokens.length >= 2
+        ? tokens.reduce((a, b) => (b.length > a.length ? b : a))
+        : normalized.length >= 5
+          ? normalized.slice(0, -1)
+          : '';
+    if (fallbackTerm && fallbackTerm !== normalized) {
+      try {
+        const fallbackCities = await fetchOpenMeteoCities(fallbackTerm, fetchImpl);
+        if (fallbackCities.length > 0) {
+          return { cities: fallbackCities.slice(0, 5), suggestedFromTypo: true };
+        }
+      } catch {
+        // ignore fallback fetch error
+      }
+    }
+  }
+
+  if (apiFailed) {
+    throw new Error('Geocoding unavailable offline');
+  }
+
+  return { cities: [], suggestedFromTypo: false };
+}
+
+export async function searchCities(
+  query: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<CityLocation[]> {
+  const res = await searchCitiesWithSuggestions(query, fetchImpl);
+  return res.cities;
 }
 
 export function createWeatherRequestCoordinator(fetchImpl: typeof fetch = fetch) {
