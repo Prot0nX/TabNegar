@@ -1,7 +1,6 @@
 # سند طراحی «تب‌نگار» (TabNegar) — اکستنشن New Tab کروم
 
 > **نسخه:** ۱.۱ (نهایی‌شده پس از Builder Check — آماده تأیید)  
-> **مسیر پروژه:** `C:\Users\MAZESTA\.gemini\antigravity\scratch\tabnegar-newtab`  
 > **پلتفرم هدف:** Google Chrome / Chromium (Manifest V3 — کروم ۱۳۰+)  
 > **زبان و جهت:** فارسی بومی (`lang="fa"`, `dir="rtl"`)
 

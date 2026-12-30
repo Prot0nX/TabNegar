@@ -8,11 +8,11 @@
 
 **Tech Stack:** TypeScript 5, Vite 6, Vitest 3, Vanilla DOM + Modern CSS (`light-dark()`, `@starting-style`, CSS logical properties), `@fontsource-variable/vazirmatn` (bundled local woff2), `@types/chrome`, Chrome Manifest V3.
 
-**Spec:** [tabnegar-design.md](file:///C:/Users/MAZESTA/.gemini/antigravity/brain/d0cba19b-b2b5-479a-9e06-4ec41eb6e9bd/tabnegar-design.md)
+**Spec:** [2026-12-30-tabnegar-design.md](../specs/2026-12-30-tabnegar-design.md)
 
 ## Global Constraints
 
-- Project root: `C:\Users\MAZESTA\.gemini\antigravity\scratch\tabnegar-newtab` (`dist/` directly loadable as Chrome Unpacked Extension).
+- Project root: repository root (`dist/` directly loadable as Chrome Unpacked Extension).
 - Manifest V3 permissions strictly limited to `["bookmarks", "storage", "search", "favicon"]`; zero inline `<script>` tags (FOUC prevention via synchronous external `public/theme-boot.js`).
 - Zero runtime dependencies (`dependencies: {}`); total JS bundle target `< 20 KB` gzipped / `< 50 KB` uncompressed as a single synchronous entry so first-press keyboard shortcuts run in `0ms`.
 - Primary UI language `fa` with `dir="rtl"` and CSS logical properties (`inline-start`, `inline-end`, `margin-inline`, `padding-block`); bundled local `Vazirmatn` font with `tabular-nums` on clocks.
@@ -100,7 +100,7 @@ tabnegar-newtab/
 - Produces (`src/core/numerals.ts`): `formatDigits(value: string | number, system: NumeralSystem): string`, `toLatinDigits(value: string): string`, `pad2(n: number): string`.
 
 - [ ] **Step 1: Initialize project workspace and install devDependencies**
-  Create `C:\Users\MAZESTA\.gemini\antigravity\scratch\tabnegar-newtab`, initialize git repo, write `package.json` (`dependencies: {}`, `devDependencies`: `typescript`, `vite`, `vitest`, `@types/chrome`, `@fontsource-variable/vazirmatn`), `tsconfig.json` (`strict: true`, `noUncheckedIndexedAccess: true`), and `vite.config.ts` (single-bundle output, `base: './'`, Vitest node/jsdom setup). Run `npm install`.
+  Initialize project workspace and git repo, write `package.json` (`dependencies: {}`, `devDependencies`: `typescript`, `vite`, `vitest`, `@types/chrome`, `@fontsource-variable/vazirmatn`), `tsconfig.json` (`strict: true`, `noUncheckedIndexedAccess: true`), and `vite.config.ts` (single-bundle output, `base: './'`, Vitest node/jsdom setup). Run `npm install`.
 - [ ] **Step 2: Create Chrome MV3 manifest, CSP-safe `theme-boot.js`, PNG extension icons, and RTL `index.html`**
   - `public/manifest.json`: `manifest_version: 3`, `name: "تب‌نگار — TabNegar"`, `chrome_url_overrides: { newtab: "index.html" }`, `permissions: ["bookmarks", "storage", "search", "favicon"]`, icons `16/48/128`.
   - `public/theme-boot.js`: synchronous IIFE wrapped in `try/catch` reading `localStorage.getItem('tabnegar:theme')` and `localStorage.getItem('tabnegar:accent')`, updating `<meta name="color-scheme">` (`light` / `dark` / `light dark`) and `document.documentElement.dataset.accent`.
