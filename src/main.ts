@@ -36,9 +36,12 @@ function applyVisualTheme(state: Readonly<AppState>): void {
   }
 
   root.dataset.accent = settings.accent;
+  root.dataset.skin = settings.skin;
+  root.dataset.palette = settings.palette;
   root.dataset.bgKind = settings.background.kind;
   root.dataset.bgGradient = settings.background.gradient;
   root.dataset.motion = settings.motion;
+  root.dataset.qaWide = settings.quickAccessColumns >= 9 ? 'true' : 'false';
   root.style.setProperty('--qa-cols', String(settings.quickAccessColumns));
   root.style.setProperty('--wp-blur', `${settings.background.imageBlur}px`);
   root.style.setProperty('--wp-dim', String(settings.background.imageDim));
@@ -399,7 +402,12 @@ async function bootstrap(): Promise<void> {
 
   // Sync changes from other open New Tab instances (skipping self-echoes)
   window.addEventListener('storage', (ev) => {
-    if (ev.key === 'tabnegar:theme' || ev.key === 'tabnegar:accent') {
+    if (
+      ev.key === 'tabnegar:theme' ||
+      ev.key === 'tabnegar:accent' ||
+      ev.key === 'tabnegar:skin' ||
+      ev.key === 'tabnegar:palette'
+    ) {
       void store.syncExternal();
     }
   });

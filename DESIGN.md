@@ -18,6 +18,11 @@
   - `emerald`: `#0f766e` / `#2dd4bf`
   - `amber`: `#b45309` / `#f59e0b`
   - `rose`: `#be123c` / `#fb7185`
+- **Theme Color Palettes (`data-palette`):** `default` (Alabaster / Obsidian), `midnight` (Cool Indigo Light / Deep Navy Dark), `nordic` (Glacial Light / Fjord Dark), `paper` (Warm Parchment / Warm Espresso) — mirrored in `public/theme-boot.js` for zero-FOUC first paint.
+- **Apple-HIG Surface Material Skins (`data-skin`):**
+  - `classic` (default opaque), `frosted` (`blur(18px) saturate(160%)` stage / `blur(26px) saturate(175%)` overlays), `liquid` (`blur(24px) saturate(195%)` specular rim + blur-materialize popovers), `flat` (zero-shadow crisp borders).
+  - Automatic ambient depth mesh on solid backgrounds for glass skins, opaque inner panel controls (no glass-on-glass), and mandatory `@media (prefers-reduced-transparency: reduce)` & `@media (prefers-contrast: more)` fallbacks.
+- **Quick Access Grid (`4..12` columns):** Expands `.stage` smoothly up to `min(1140px, 94vw)` with `44px` compact icon wells when `quickAccessColumns >= 9` (`data-qa-wide="true"`), while `.search-wrap` remains centered at `560px` and narrow viewports collapse cleanly (`8 → 6 → 4 → 3` columns).
 
 ## Typography & Iconography
 - **Font Family:** Local bundled `@fontsource-variable/vazirmatn` (`Vazirmatn Variable`, zero CDN requests).

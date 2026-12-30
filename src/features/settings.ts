@@ -19,7 +19,9 @@ import {
   type GradientPreset,
   type MotionMode,
   type NumeralSystem,
+  type SurfaceSkin,
   type ThemeMode,
+  type ThemePalette,
 } from '../core/types';
 import { searchCitiesWithSuggestions } from './weather';
 import {
@@ -40,6 +42,25 @@ const ACCENT_OPTIONS: Array<{ id: AccentId; label: string; color: string }> = [
   { id: 'emerald', label: 'زمردی آرام', color: '#0f766e' },
   { id: 'amber', label: 'کهربایی گرم', color: '#b45309' },
   { id: 'rose', label: 'اناری ملایم', color: '#be123c' },
+];
+
+const SKIN_OPTIONS: Array<{ id: SurfaceSkin; label: string; sub: string }> = [
+  { id: 'classic', label: 'کلاسیک', sub: 'مات و متعادل' },
+  { id: 'frosted', label: 'شیشه‌ای مات', sub: 'Frosted Glass' },
+  { id: 'liquid', label: 'شیشه مایع', sub: 'Liquid Glass' },
+  { id: 'flat', label: 'تخت مینیمال', sub: 'بدون سایه' },
+];
+
+const PALETTE_OPTIONS: Array<{
+  id: ThemePalette;
+  label: string;
+  lightSwatch: string;
+  darkSwatch: string;
+}> = [
+  { id: 'default', label: 'پیش‌فرض', lightSwatch: '#f8f7f4', darkSwatch: '#0f1115' },
+  { id: 'midnight', label: 'سرمه‌ای نیمه‌شب', lightSwatch: '#eef2f9', darkSwatch: '#0b1220' },
+  { id: 'nordic', label: 'یخی نوردیک', lightSwatch: '#f1f6f8', darkSwatch: '#111920' },
+  { id: 'paper', label: 'کاغذی گرم', lightSwatch: '#f6f1e6', darkSwatch: '#181411' },
 ];
 
 const GRADIENT_OPTIONS: Array<{ id: GradientPreset; label: string; preview: string }> = [
@@ -257,11 +278,62 @@ export function mountSettingsDrawer(
       Math.max(0, motionOptions.findIndex((o) => o.id === settings.motion))
     );
 
+    const skinGrid = el(
+      'div',
+      { className: 'skin-grid', role: 'group', attrs: { 'aria-label': 'انتخاب پوسته سطح' } },
+      ...SKIN_OPTIONS.map((sk) =>
+        el(
+          'button',
+          {
+            className: 'skin-card',
+            type: 'button',
+            dataset: { settingKey: `skin-${sk.id}`, previewSkin: sk.id },
+            attrs: { 'aria-pressed': settings.skin === sk.id ? 'true' : 'false' },
+            on: { click: () => void store.updateSettings({ skin: sk.id }) },
+          },
+          el(
+            'span',
+            { className: 'skin-preview', attrs: { 'aria-hidden': 'true' } },
+            el('span', { className: 'skin-preview-pane' })
+          ),
+          el(
+            'span',
+            { className: 'skin-card-text' },
+            el('span', { className: 'skin-card-title', text: sk.label }),
+            el('span', { className: 'skin-card-sub', text: sk.sub })
+          )
+        )
+      )
+    );
+
+    const paletteGrid = el(
+      'div',
+      { className: 'palette-grid', role: 'group', attrs: { 'aria-label': 'انتخاب پالت رنگی تم' } },
+      ...PALETTE_OPTIONS.map((pal) => {
+        const swatch = el('span', { className: 'palette-swatch', attrs: { 'aria-hidden': 'true' } });
+        swatch.style.background = `linear-gradient(135deg, ${pal.lightSwatch} 50%, ${pal.darkSwatch} 50%)`;
+        return el(
+          'button',
+          {
+            className: 'palette-card',
+            type: 'button',
+            dataset: { settingKey: `palette-${pal.id}` },
+            attrs: { 'aria-pressed': settings.palette === pal.id ? 'true' : 'false' },
+            on: { click: () => void store.updateSettings({ palette: pal.id }) },
+          },
+          swatch,
+          el('span', { className: 'palette-card-label', text: pal.label })
+        );
+      })
+    );
+
     const appearanceSection = el(
       'section',
       { className: 'settings-section' },
       el('h3', { className: 'settings-heading', text: 'ظاهر و پس‌زمینه' }),
       el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'تم صفحه' }), themeSeg),
+      el('div', { className: 'setting-row-col' }, el('span', { className: 'setting-label', text: 'پوسته سطح' }), skinGrid),
+      el('div', { className: 'setting-row-col' }, el('span', { className: 'setting-label', text: 'پالت رنگی تم' }), paletteGrid),
       el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'رنگ تأکید' }), swatchRow),
       el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'پس‌زمینه' }), bgSeg),
       el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'میکروانیمیشن‌ها' }), motionSeg)
@@ -482,12 +554,13 @@ export function mountSettingsDrawer(
       type: 'range',
       value: String(settings.quickAccessColumns),
       dataset: { settingKey: 'slider-cols' },
-      attrs: { min: 4, max: 8, step: 1, 'aria-label': 'تعداد ستون‌های دسترسی سریع' },
+      attrs: { min: 4, max: 12, step: 1, 'aria-label': 'تعداد ستون‌های دسترسی سریع' },
       on: {
         input: () => {
           const v = Number(colsSlider.value);
           colsVal.textContent = `${formatDigits(v, numerals)} ستون`;
           document.documentElement.style.setProperty('--qa-cols', String(v));
+          document.documentElement.dataset.qaWide = v >= 9 ? 'true' : 'false';
         },
         change: () => {
           void store.updateSettings({ quickAccessColumns: Number(colsSlider.value) });

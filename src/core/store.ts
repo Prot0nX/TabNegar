@@ -120,7 +120,12 @@ export function createStore(storage: StorageService, options?: StoreOptions): St
     async init() {
       const loaded = await storage.loadAll();
       state = loaded;
-      storage.syncThemeMirror(state.settings.theme, state.settings.accent);
+      storage.syncThemeMirror(
+        state.settings.theme,
+        state.settings.accent,
+        state.settings.skin,
+        state.settings.palette
+      );
       emit('all');
     },
 
@@ -129,7 +134,12 @@ export function createStore(storage: StorageService, options?: StoreOptions): St
       const loaded = await storage.loadAll();
       if (JSON.stringify(loaded) === JSON.stringify(state)) return;
       state = loaded;
-      storage.syncThemeMirror(state.settings.theme, state.settings.accent);
+      storage.syncThemeMirror(
+        state.settings.theme,
+        state.settings.accent,
+        state.settings.skin,
+        state.settings.palette
+      );
       emit('all');
     },
 

@@ -9,6 +9,8 @@ import {
   VALID_GRADIENTS,
   VALID_MOTIONS,
   VALID_NUMERALS,
+  VALID_PALETTES,
+  VALID_SKINS,
   VALID_THEMES,
   type BackupPayload,
   type CityLocation,
@@ -138,6 +140,12 @@ export function mergeSettings(raw: unknown): Settings {
     theme: VALID_THEMES.includes(raw.theme as Settings['theme'])
       ? (raw.theme as Settings['theme'])
       : DEFAULT_SETTINGS.theme,
+    skin: VALID_SKINS.includes(raw.skin as Settings['skin'])
+      ? (raw.skin as Settings['skin'])
+      : DEFAULT_SETTINGS.skin,
+    palette: VALID_PALETTES.includes(raw.palette as Settings['palette'])
+      ? (raw.palette as Settings['palette'])
+      : DEFAULT_SETTINGS.palette,
     accent: VALID_ACCENTS.includes(raw.accent as Settings['accent'])
       ? (raw.accent as Settings['accent'])
       : DEFAULT_SETTINGS.accent,
@@ -165,7 +173,7 @@ export function mergeSettings(raw: unknown): Settings {
     numerals: VALID_NUMERALS.includes(raw.numerals as Settings['numerals'])
       ? (raw.numerals as Settings['numerals'])
       : DEFAULT_SETTINGS.numerals,
-    quickAccessColumns: clamp(raw.quickAccessColumns as number, 4, 8, DEFAULT_SETTINGS.quickAccessColumns),
+    quickAccessColumns: clamp(raw.quickAccessColumns as number, 4, 12, DEFAULT_SETTINGS.quickAccessColumns),
     quickAccessSpaces: spaces,
     activeSpaceId,
     motion: VALID_MOTIONS.includes(raw.motion as Settings['motion'])

@@ -60,6 +60,11 @@
   padding-block: 8px 6vh;
 }
 
+/* Smart expansion when Quick Access is set to 9-12 columns (search stays 560px) */
+:root[data-qa-wide='true'] .stage {
+  max-inline-size: min(1140px, 94vw);
+}
+
 /* Adaptive high-contrast mode when user uploads a wallpaper photo */
 :root[data-has-wallpaper='true'] .clock-time,
 :root[data-has-wallpaper='true'] .clock-period,
@@ -113,12 +118,22 @@
   opacity: 1;
 }
 
-:root[data-has-wallpaper='true'] .chip-btn,
-:root[data-has-wallpaper='true'] .search-shell,
-:root[data-has-wallpaper='true'] .qa-icon-box {
+:root[data-has-wallpaper='true']:not([data-skin='frosted']):not([data-skin='liquid']) .chip-btn,
+:root[data-has-wallpaper='true']:not([data-skin='frosted']):not([data-skin='liquid']) .search-shell,
+:root[data-has-wallpaper='true']:not([data-skin='frosted']):not([data-skin='liquid']) .qa-icon-box {
   background: light-dark(rgba(255, 255, 255, 0.84), rgba(20, 23, 30, 0.78));
   backdrop-filter: blur(14px);
   border-color: light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.14));
+}
+
+/* Enhanced vibrancy when glass skins sit directly over a custom wallpaper photo */
+:root[data-has-wallpaper='true'][data-skin='frosted'] .chip-btn,
+:root[data-has-wallpaper='true'][data-skin='frosted'] .search-shell,
+:root[data-has-wallpaper='true'][data-skin='frosted'] .qa-icon-box,
+:root[data-has-wallpaper='true'][data-skin='liquid'] .chip-btn,
+:root[data-has-wallpaper='true'][data-skin='liquid'] .search-shell,
+:root[data-has-wallpaper='true'][data-skin='liquid'] .qa-icon-box {
+  background: light-dark(rgba(255, 255, 255, 0.68), rgba(18, 22, 32, 0.62));
 }
 
 @media (max-width: 640px) {

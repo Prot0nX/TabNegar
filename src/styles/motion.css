@@ -691,6 +691,29 @@
   color: var(--ink-primary);
 }
 
+/* 8b. Apple Liquid Glass Materialize & Specular Hover (bypassed on instant / motion off) */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-skin='liquid']:not([data-motion='off']) .tn-popover,
+  :root[data-skin='liquid']:not([data-motion='off']) .tn-modal {
+    transition-property: opacity, transform, filter, display, overlay;
+    filter: blur(4px);
+  }
+
+  :root[data-skin='liquid']:not([data-motion='off']) .tn-popover:popover-open,
+  :root[data-skin='liquid']:not([data-motion='off']) .tn-modal[open] {
+    filter: blur(0);
+
+    @starting-style {
+      filter: blur(4px);
+    }
+  }
+
+  :root[data-skin='liquid'] .tn-popover[data-instant],
+  :root[data-skin='liquid'] .tn-modal[data-instant] {
+    filter: none !important;
+  }
+}
+
 /* 9. Pause 100% of background motion when tab is hidden */
 :root[data-page-hidden='true'] *,
 :root[data-page-hidden='true'] *::before,

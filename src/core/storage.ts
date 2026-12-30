@@ -15,7 +15,9 @@ import {
   type PomodoroState,
   type QuickAccessItem,
   type Settings,
+  type SurfaceSkin,
   type ThemeMode,
+  type ThemePalette,
   type TodoItem,
   type WeatherCache,
 } from './types';
@@ -51,7 +53,12 @@ export interface StorageService {
   savePomodoro(pomodoro: PomodoroState): Promise<void>;
   clearAppearance(): Promise<void>;
   clearAll(): Promise<void>;
-  syncThemeMirror(theme: ThemeMode, accent: AccentId): void;
+  syncThemeMirror(
+    theme: ThemeMode,
+    accent: AccentId,
+    skin?: SurfaceSkin,
+    palette?: ThemePalette
+  ): void;
   isLocalWriteActive(): boolean;
 }
 
@@ -240,7 +247,12 @@ export function createStorageService(areas?: {
     });
   }
 
-  function syncThemeMirror(theme: ThemeMode, accent: AccentId): void {
+  function syncThemeMirror(
+    theme: ThemeMode,
+    accent: AccentId,
+    skin: SurfaceSkin = 'classic',
+    palette: ThemePalette = 'default'
+  ): void {
     try {
       if (typeof localStorage !== 'undefined') {
         if (theme === 'system') {
@@ -249,6 +261,8 @@ export function createStorageService(areas?: {
           localStorage.setItem('tabnegar:theme', theme);
         }
         localStorage.setItem('tabnegar:accent', accent);
+        localStorage.setItem('tabnegar:skin', skin);
+        localStorage.setItem('tabnegar:palette', palette);
       }
     } catch {
       // Ignore storage access failures in restricted contexts
@@ -282,7 +296,7 @@ export function createStorageService(areas?: {
     async saveSettings(settings: Settings): Promise<void> {
       await enqueue('sync:settings', async () => {
         await sync.set({ settings });
-        syncThemeMirror(settings.theme, settings.accent);
+        syncThemeMirror(settings.theme, settings.accent, settings.skin, settings.palette);
       });
     },
 
@@ -328,7 +342,7 @@ export function createStorageService(areas?: {
         enqueue('sync:settings', () => sync.set({ settings: fresh })),
         enqueue('local:wallpaper', () => local.remove(['wallpaper', 'weatherCache'])),
       ]);
-      syncThemeMirror(fresh.theme, fresh.accent);
+      syncThemeMirror(fresh.theme, fresh.accent, fresh.skin, fresh.palette);
     },
 
     async clearAll(): Promise<void> {
@@ -341,7 +355,12 @@ export function createStorageService(areas?: {
         saveSharded('calendarEvents', []),
         enqueue('local:notes', () => local.remove(['notes', 'wallpaper', 'weatherCache', 'pomodoro'])),
       ]);
-      syncThemeMirror(freshSettings.theme, freshSettings.accent);
+      syncThemeMirror(
+        freshSettings.theme,
+        freshSettings.accent,
+        freshSettings.skin,
+        freshSettings.palette
+      );
     },
 
     syncThemeMirror,

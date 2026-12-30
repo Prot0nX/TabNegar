@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_URL_UTF8_BYTES,
   looksLikeUrl,
+  mergeSettings,
   sanitizeUrl,
   sanitizeWallpaperDataUrl,
   validateBackupPayload,
@@ -351,5 +352,39 @@ describe('backup validation and store reset separation (Review Focus #3)', () =>
     const res = await store.importBackup(legacyBackup);
     expect(res.ok).toBe(true);
     expect(store.getState().settings.quickAccessSpaces.length).toBeGreaterThanOrEqual(1);
+    expect(store.getState().settings.skin).toBe('classic');
+    expect(store.getState().settings.palette).toBe('default');
+  });
+
+  it('supports up to 12 quick-access columns and validates surface skins and palettes', async () => {
+    expect(mergeSettings({ quickAccessColumns: 12 }).quickAccessColumns).toBe(12);
+    expect(mergeSettings({ quickAccessColumns: 9 }).quickAccessColumns).toBe(9);
+    expect(mergeSettings({ quickAccessColumns: 15 }).quickAccessColumns).toBe(12);
+    expect(mergeSettings({ quickAccessColumns: 2 }).quickAccessColumns).toBe(4);
+
+    const parsed = mergeSettings({ skin: 'liquid', palette: 'midnight' });
+    expect(parsed.skin).toBe('liquid');
+    expect(parsed.palette).toBe('midnight');
+
+    const fallback = mergeSettings({ skin: 'neon-invalid', palette: 'unknown-palette' });
+    expect(fallback.skin).toBe('classic');
+    expect(fallback.palette).toBe('default');
+
+    const storage = createStorageService({
+      sync: createQuotaMemoryArea(8192),
+      local: createQuotaMemoryArea(),
+    });
+    const store = createStore(storage);
+    await store.init();
+
+    await store.updateSettings({ skin: 'frosted', palette: 'nordic', quickAccessColumns: 12 });
+    expect(store.getState().settings.skin).toBe('frosted');
+    expect(store.getState().settings.palette).toBe('nordic');
+    expect(store.getState().settings.quickAccessColumns).toBe(12);
+
+    await store.resetAppearance();
+    expect(store.getState().settings.skin).toBe('classic');
+    expect(store.getState().settings.palette).toBe('default');
+    expect(store.getState().settings.quickAccessColumns).toBe(6);
   });
 });

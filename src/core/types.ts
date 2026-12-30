@@ -1,4 +1,6 @@
 export type ThemeMode = 'system' | 'light' | 'dark';
+export type SurfaceSkin = 'classic' | 'frosted' | 'liquid' | 'flat';
+export type ThemePalette = 'default' | 'midnight' | 'nordic' | 'paper';
 export type AccentId = 'cobalt' | 'slate' | 'emerald' | 'amber' | 'rose';
 export type BackgroundKind = 'solid' | 'gradient' | 'image';
 export type GradientPreset = 'mist' | 'sand' | 'dusk' | 'pine';
@@ -21,6 +23,8 @@ export interface QuickAccessSpace {
 export interface Settings {
   schemaVersion: 1;
   theme: ThemeMode;
+  skin: SurfaceSkin;
+  palette: ThemePalette;
   accent: AccentId;
   background: {
     kind: BackgroundKind;
@@ -138,6 +142,8 @@ export const DEFAULT_CITY: CityLocation = {
 export const DEFAULT_SETTINGS: Settings = {
   schemaVersion: 1,
   theme: 'system',
+  skin: 'classic',
+  palette: 'default',
   accent: 'cobalt',
   background: {
     kind: 'solid',
@@ -173,6 +179,8 @@ export const DEFAULT_QUICK_ACCESS: QuickAccessItem[] = [
 ];
 
 export const VALID_THEMES: readonly ThemeMode[] = ['system', 'light', 'dark'];
+export const VALID_SKINS: readonly SurfaceSkin[] = ['classic', 'frosted', 'liquid', 'flat'];
+export const VALID_PALETTES: readonly ThemePalette[] = ['default', 'midnight', 'nordic', 'paper'];
 export const VALID_ACCENTS: readonly AccentId[] = ['cobalt', 'slate', 'emerald', 'amber', 'rose'];
 export const VALID_BG_KINDS: readonly BackgroundKind[] = ['solid', 'gradient', 'image'];
 export const VALID_GRADIENTS: readonly GradientPreset[] = ['mist', 'sand', 'dusk', 'pine'];
