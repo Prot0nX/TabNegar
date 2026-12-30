@@ -1,0 +1,830 @@
+import {
+  applyInstantMode,
+  clear,
+  el,
+  enableDialogBackdropFallback,
+} from '../core/dom';
+import { icon } from '../core/icons';
+import { formatDigits, pad2 } from '../core/numerals';
+import type { Store } from '../core/store';
+import { showToast } from '../core/toast';
+import type {
+  AccentId,
+  BackgroundKind,
+  CityLocation,
+  GradientPreset,
+  NumeralSystem,
+  ThemeMode,
+} from '../core/types';
+import { searchCities } from './weather';
+
+export interface SettingsController {
+  open(instant?: boolean, focusSection?: 'city'): void;
+  close(instant?: boolean): void;
+  toggle(instant?: boolean): void;
+  isOpen(): boolean;
+}
+
+const ACCENT_OPTIONS: Array<{ id: AccentId; label: string; color: string }> = [
+  { id: 'cobalt', label: 'کبالتی فیروزه‌ای', color: '#0d6e8a' },
+  { id: 'slate', label: 'ذغالی خنثی', color: '#3f3f46' },
+  { id: 'emerald', label: 'زمردی آرام', color: '#0f766e' },
+  { id: 'amber', label: 'کهربایی گرم', color: '#b45309' },
+  { id: 'rose', label: 'اناری ملایم', color: '#be123c' },
+];
+
+const GRADIENT_OPTIONS: Array<{ id: GradientPreset; label: string; preview: string }> = [
+  { id: 'mist', label: 'مهتاب', preview: 'linear-gradient(135deg, rgba(13,110,138,.18), rgba(180,155,120,.16))' },
+  { id: 'sand', label: 'شن‌زار', preview: 'linear-gradient(135deg, rgba(194,140,80,.22), rgba(13,110,138,.12))' },
+  { id: 'dusk', label: 'شفق', preview: 'linear-gradient(135deg, rgba(59,91,152,.2), rgba(190,82,104,.16))' },
+  { id: 'pine', label: 'جنگل', preview: 'linear-gradient(135deg, rgba(15,118,110,.2), rgba(120,140,110,.16))' },
+];
+
+async function compressWallpaperImage(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const maxWidth = 1920;
+    const scale = bitmap.width > maxWidth ? maxWidth / bitmap.width : 1;
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+    ctx.drawImage(bitmap, 0, 0, width, height);
+
+    const webp = canvas.toDataURL('image/webp', 0.82);
+    if (webp.startsWith('data:image/webp')) return webp;
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } finally {
+    bitmap.close();
+  }
+}
+
+function makeSwitchRow(
+  label: string,
+  checked: boolean,
+  onToggle: (next: boolean) => void
+): HTMLElement {
+  const sw = el('button', {
+    className: 'switch',
+    type: 'button',
+    role: 'switch',
+    attrs: { 'aria-checked': checked ? 'true' : 'false', 'aria-label': label },
+    on: {
+      click: () => {
+        onToggle(!checked);
+      },
+    },
+  });
+  return el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: label }), sw);
+}
+
+export function mountSettingsDrawer(
+  dialog: HTMLDialogElement,
+  triggerBtn: HTMLButtonElement,
+  store: Store,
+  onWeatherCityChanged: () => void
+): SettingsController {
+  enableDialogBackdropFallback(dialog);
+
+  let citySearchResults: CityLocation[] = [];
+  let citySearching = false;
+  let cityError = '';
+  let cityQueryText = '';
+  let confirmResetMode: 'none' | 'appearance' | 'all' = 'none';
+  let nameDebounce: number | undefined;
+  let cityInputRef: HTMLInputElement | null = null;
+
+  const body = el('div', { className: 'drawer-body' });
+  const closeBtn = el(
+    'button',
+    {
+      className: 'btn-icon',
+      type: 'button',
+      attrs: { 'aria-label': 'بستن تنظیمات' },
+      on: { click: () => close(false) },
+    },
+    icon('x', 18)
+  );
+
+  dialog.append(
+    el(
+      'div',
+      { className: 'drawer-header' },
+      el('h2', { className: 'drawer-title', text: 'تنظیمات و شخصی‌سازی' }),
+      closeBtn
+    ),
+    body
+  );
+
+  function render(): void {
+    const { settings, wallpaper } = store.getState();
+    const { numerals } = settings;
+    const activeId = (document.activeElement as HTMLElement | null)?.id;
+
+    clear(body);
+
+    // 1. Appearance section
+    const themeOptions: Array<{ id: ThemeMode; label: string }> = [
+      { id: 'system', label: 'سیستم' },
+      { id: 'light', label: 'روشن' },
+      { id: 'dark', label: 'تیره' },
+    ];
+    const themeSeg = el(
+      'div',
+      { className: 'segmented', role: 'group', attrs: { 'aria-label': 'انتخاب تم' } },
+      ...themeOptions.map((opt) =>
+        el('button', {
+          className: 'segmented-btn',
+          type: 'button',
+          text: opt.label,
+          attrs: { 'aria-pressed': settings.theme === opt.id ? 'true' : 'false' },
+          on: { click: () => void store.updateSettings({ theme: opt.id }) },
+        })
+      )
+    );
+
+    const swatchRow = el(
+      'div',
+      { className: 'swatch-row', role: 'group', attrs: { 'aria-label': 'رنگ تأکید' } },
+      ...ACCENT_OPTIONS.map((acc) => {
+        const btn = el('button', {
+          className: 'swatch-btn',
+          type: 'button',
+          title: acc.label,
+          attrs: {
+            'aria-label': acc.label,
+            'aria-pressed': settings.accent === acc.id ? 'true' : 'false',
+          },
+          on: { click: () => void store.updateSettings({ accent: acc.id }) },
+        });
+        btn.style.background = acc.color;
+        return btn;
+      })
+    );
+
+    const bgKinds: Array<{ id: BackgroundKind; label: string }> = [
+      { id: 'solid', label: 'ساده' },
+      { id: 'gradient', label: 'گرادیان' },
+      { id: 'image', label: 'تصویر' },
+    ];
+    const bgSeg = el(
+      'div',
+      { className: 'segmented', role: 'group', attrs: { 'aria-label': 'نوع پس‌زمینه' } },
+      ...bgKinds.map((opt) =>
+        el('button', {
+          className: 'segmented-btn',
+          type: 'button',
+          text: opt.label,
+          attrs: { 'aria-pressed': settings.background.kind === opt.id ? 'true' : 'false' },
+          on: {
+            click: () =>
+              void store.updateSettings({
+                background: { ...settings.background, kind: opt.id },
+              }),
+          },
+        })
+      )
+    );
+
+    const appearanceSection = el(
+      'section',
+      { className: 'settings-section' },
+      el('h3', { className: 'settings-heading', text: 'ظاهر و پس‌زمینه' }),
+      el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'تم صفحه' }), themeSeg),
+      el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'رنگ تأکید' }), swatchRow),
+      el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'پس‌زمینه' }), bgSeg)
+    );
+
+    if (settings.background.kind === 'gradient') {
+      const gradGrid = el(
+        'div',
+        { className: 'gradient-grid' },
+        ...GRADIENT_OPTIONS.map((g) => {
+          const btn = el('button', {
+            className: 'gradient-btn',
+            type: 'button',
+            text: g.label,
+            attrs: { 'aria-pressed': settings.background.gradient === g.id ? 'true' : 'false' },
+            on: {
+              click: () =>
+                void store.updateSettings({
+                  background: { ...settings.background, kind: 'gradient', gradient: g.id },
+                }),
+            },
+          });
+          btn.style.background = g.preview;
+          return btn;
+        })
+      );
+      appearanceSection.appendChild(gradGrid);
+    }
+
+    if (settings.background.kind === 'image') {
+      const fileInput = el('input', {
+        type: 'file',
+        hidden: true,
+        attrs: { accept: 'image/*' },
+        on: {
+          change: async () => {
+            const file = fileInput.files?.[0];
+            if (!file) return;
+            try {
+              const compressed = await compressWallpaperImage(file);
+              await store.setWallpaper(compressed);
+              await store.updateSettings({
+                background: { ...store.getState().settings.background, kind: 'image' },
+              });
+              showToast('تصویر پس‌زمینه ذخیره شد');
+            } catch {
+              showToast('خواندن یا فشرده‌سازی تصویر ممکن نشد.', 'error');
+            }
+          },
+        },
+      });
+
+      const uploadRow = el(
+        'div',
+        { className: 'setting-row' },
+        el(
+          'button',
+          {
+            className: 'btn',
+            type: 'button',
+            on: { click: () => fileInput.click() },
+          },
+          icon('upload', 15),
+          el('span', { text: wallpaper ? 'تغییر تصویر' : 'انتخاب تصویر از سیستم' })
+        ),
+        wallpaper
+          ? el('button', {
+              className: 'btn btn-danger',
+              type: 'button',
+              text: 'حذف تصویر',
+              on: {
+                click: async () => {
+                  await store.setWallpaper(null);
+                  await store.updateSettings({
+                    background: { ...store.getState().settings.background, kind: 'solid' },
+                  });
+                  showToast('تصویر پس‌زمینه حذف شد');
+                },
+              },
+            })
+          : null,
+        fileInput
+      );
+
+      const dimVal = el('span', {
+        className: 'chip-meta',
+        text: `${formatDigits(settings.background.imageDim, numerals)}٪`,
+      });
+      const dimSlider = el('input', {
+        className: 'range-slider',
+        type: 'range',
+        value: String(settings.background.imageDim),
+        attrs: { min: 0, max: 75, step: 5, 'aria-label': 'تاریکی روی تصویر پس‌زمینه' },
+        on: {
+          input: () => {
+            const v = Number(dimSlider.value);
+            dimVal.textContent = `${formatDigits(v, numerals)}٪`;
+            document.documentElement.style.setProperty('--wp-dim', String(v));
+          },
+          change: () => {
+            void store.updateSettings({
+              background: { ...store.getState().settings.background, imageDim: Number(dimSlider.value) },
+            });
+          },
+        },
+      });
+
+      const blurVal = el('span', {
+        className: 'chip-meta',
+        text: `${formatDigits(settings.background.imageBlur, numerals)}px`,
+      });
+      const blurSlider = el('input', {
+        className: 'range-slider',
+        type: 'range',
+        value: String(settings.background.imageBlur),
+        attrs: { min: 0, max: 20, step: 1, 'aria-label': 'میزان محوشدگی تصویر پس‌زمینه' },
+        on: {
+          input: () => {
+            const v = Number(blurSlider.value);
+            blurVal.textContent = `${formatDigits(v, numerals)}px`;
+            document.documentElement.style.setProperty('--wp-blur', `${v}px`);
+          },
+          change: () => {
+            void store.updateSettings({
+              background: { ...store.getState().settings.background, imageBlur: Number(blurSlider.value) },
+            });
+          },
+        },
+      });
+
+      appearanceSection.append(
+        uploadRow,
+        el(
+          'div',
+          { className: 'setting-row-col' },
+          el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'تاریکی روی تصویر' }), dimVal),
+          dimSlider
+        ),
+        el(
+          'div',
+          { className: 'setting-row-col' },
+          el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'محوشدگی تصویر' }), blurVal),
+          blurSlider
+        )
+      );
+    }
+
+    // 2. Display & Layout section
+    const nameInput = el('input', {
+      id: 'settings-user-name',
+      className: 'field-input',
+      type: 'text',
+      placeholder: 'اختیاری (برای سلام کوتاه)',
+      value: settings.userName,
+      attrs: { maxlength: 40, 'aria-label': 'نام شما برای سلام کوتاه' },
+      on: {
+        input: () => {
+          if (nameDebounce !== undefined) window.clearTimeout(nameDebounce);
+          nameDebounce = window.setTimeout(() => {
+            void store.updateSettings({ userName: nameInput.value });
+          }, 220);
+        },
+      },
+    });
+
+    const colsVal = el('span', {
+      className: 'chip-meta',
+      text: `${formatDigits(settings.quickAccessColumns, numerals)} ستون`,
+    });
+    const colsSlider = el('input', {
+      className: 'range-slider',
+      type: 'range',
+      value: String(settings.quickAccessColumns),
+      attrs: { min: 4, max: 8, step: 1, 'aria-label': 'تعداد ستون‌های دسترسی سریع' },
+      on: {
+        input: () => {
+          const v = Number(colsSlider.value);
+          colsVal.textContent = `${formatDigits(v, numerals)} ستون`;
+          document.documentElement.style.setProperty('--qa-cols', String(v));
+        },
+        change: () => {
+          void store.updateSettings({ quickAccessColumns: Number(colsSlider.value) });
+        },
+      },
+    });
+
+    const clockFormatSeg = el(
+      'div',
+      { className: 'segmented', role: 'group', attrs: { 'aria-label': 'فرمت ساعت' } },
+      el('button', {
+        className: 'segmented-btn',
+        type: 'button',
+        text: '۲۴ ساعته',
+        attrs: { 'aria-pressed': settings.clock24h ? 'true' : 'false' },
+        on: { click: () => void store.updateSettings({ clock24h: true }) },
+      }),
+      el('button', {
+        className: 'segmented-btn',
+        type: 'button',
+        text: '۱۲ ساعته',
+        attrs: { 'aria-pressed': !settings.clock24h ? 'true' : 'false' },
+        on: { click: () => void store.updateSettings({ clock24h: false }) },
+      })
+    );
+
+    const numSeg = el(
+      'div',
+      { className: 'segmented', role: 'group', attrs: { 'aria-label': 'نوع ارقام' } },
+      ...([
+        { id: 'fa', label: 'فارسی (۰-۹)' },
+        { id: 'en', label: 'انگلیسی (0-9)' },
+      ] as Array<{ id: NumeralSystem; label: string }>).map((opt) =>
+        el('button', {
+          className: 'segmented-btn',
+          type: 'button',
+          text: opt.label,
+          attrs: { 'aria-pressed': settings.numerals === opt.id ? 'true' : 'false' },
+          on: { click: () => void store.updateSettings({ numerals: opt.id }) },
+        })
+      )
+    );
+
+    const displaySection = el(
+      'section',
+      { className: 'settings-section' },
+      el('h3', { className: 'settings-heading', text: 'چیدمان و نمایش' }),
+      makeSwitchRow('نمایش ساعت', settings.visibility.clock, (v) =>
+        void store.updateSettings({ visibility: { ...settings.visibility, clock: v } })
+      ),
+      makeSwitchRow('نمایش سلام کوتاه', settings.visibility.greeting, (v) =>
+        void store.updateSettings({ visibility: { ...settings.visibility, greeting: v } })
+      ),
+      makeSwitchRow('نمایش نوار جستجو', settings.visibility.search, (v) =>
+        void store.updateSettings({ visibility: { ...settings.visibility, search: v } })
+      ),
+      makeSwitchRow('نمایش دسترسی سریع', settings.visibility.quickAccess, (v) =>
+        void store.updateSettings({ visibility: { ...settings.visibility, quickAccess: v } })
+      ),
+      makeSwitchRow('نمایش آب‌وهوا', settings.visibility.weather, (v) => {
+        void store.updateSettings({ visibility: { ...settings.visibility, weather: v } });
+        if (v) onWeatherCityChanged();
+      }),
+      el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'فرمت ساعت' }), clockFormatSeg),
+      makeSwitchRow('نمایش ثانیه در ساعت', settings.showSeconds, (v) =>
+        void store.updateSettings({ showSeconds: v })
+      ),
+      el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'ارقام صفحه' }), numSeg),
+      el(
+        'div',
+        { className: 'setting-row-col' },
+        el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'ستون‌های دسترسی سریع' }), colsVal),
+        colsSlider
+      ),
+      el(
+        'div',
+        { className: 'field-group' },
+        el('label', { className: 'field-label', text: 'نام شما (برای سلام کوتاه)', attrs: { for: 'settings-user-name' } }),
+        nameInput
+      )
+    );
+
+    // 3. Weather city picker
+    const cityInput = el('input', {
+      id: 'settings-city-search',
+      className: 'field-input',
+      type: 'search',
+      placeholder: 'نام شهر را جستجو کنید (مثلاً شیراز، Tehran)…',
+      value: cityQueryText,
+      attrs: { 'aria-label': 'جستجوی شهر برای آب‌وهوا' },
+      on: {
+        input: () => {
+          cityQueryText = cityInput.value;
+        },
+      },
+    });
+    cityInputRef = cityInput;
+
+    const cityForm = el(
+      'form',
+      {
+        className: 'todo-form',
+        on: {
+          submit: async (ev) => {
+            ev.preventDefault();
+            const q = cityInput.value.trim();
+            cityQueryText = q;
+            if (q.length < 2) {
+              cityError = 'حداقل ۲ حرف از نام شهر را وارد کنید.';
+              citySearchResults = [];
+              render();
+              return;
+            }
+            citySearching = true;
+            cityError = '';
+            render();
+            try {
+              citySearchResults = await searchCities(q);
+              if (citySearchResults.length === 0) {
+                cityError = 'شهری با این نام پیدا نشد. نام انگلیسی یا فارسی شهر را امتحان کنید.';
+              }
+            } catch {
+              cityError = 'جستجوی شهر ممکن نشد. اتصال اینترنت را بررسی کنید.';
+              citySearchResults = [];
+            } finally {
+              citySearching = false;
+              render();
+            }
+          },
+        },
+      },
+      cityInput,
+      el('button', {
+        className: 'btn',
+        type: 'submit',
+        disabled: citySearching,
+        text: citySearching ? '…' : 'جستجو',
+      })
+    );
+
+    const weatherSection = el(
+      'section',
+      { className: 'settings-section' },
+      el('h3', { className: 'settings-heading', text: 'شهر آب‌وهوا' }),
+      el(
+        'div',
+        { className: 'setting-row' },
+        el('span', { className: 'setting-label', text: 'شهر فعلی' }),
+        el('strong', {
+          text: settings.weatherCity.region
+            ? `${settings.weatherCity.name} (${settings.weatherCity.region})`
+            : settings.weatherCity.name,
+          attrs: { style: 'font-size: var(--text-sm); font-weight: 500;' },
+        })
+      ),
+      cityForm
+    );
+
+    if (cityError) {
+      weatherSection.appendChild(el('p', { className: 'field-error', text: cityError }));
+    }
+
+    if (citySearchResults.length > 0) {
+      const resultsBox = el('div', { className: 'city-results' });
+      for (const city of citySearchResults) {
+        resultsBox.appendChild(
+          el(
+            'button',
+            {
+              className: 'city-result-btn',
+              type: 'button',
+              on: {
+                click: async () => {
+                  citySearchResults = [];
+                  cityQueryText = '';
+                  cityError = '';
+                  await store.updateSettings({ weatherCity: city });
+                  await store.setWeatherCache(null);
+                  onWeatherCityChanged();
+                  showToast(`شهر آب‌وهوا روی «${city.name}» تنظیم شد`);
+                },
+              },
+            },
+            el('span', { text: city.name }),
+            city.region ? el('span', { className: 'chip-meta', text: city.region }) : null
+          )
+        );
+      }
+      weatherSection.appendChild(resultsBox);
+    }
+
+    // 4. Backup & Reset section (split appearance reset vs full wipe!)
+    const importInput = el('input', {
+      type: 'file',
+      hidden: true,
+      attrs: { accept: 'application/json,.json' },
+      on: {
+        change: async () => {
+          const file = importInput.files?.[0];
+          if (!file) return;
+          try {
+            const text = await file.text();
+            const parsed = JSON.parse(text) as unknown;
+            const res = await store.importBackup(parsed);
+            if (res.ok) {
+              onWeatherCityChanged();
+              showToast('پشتیبان با موفقیت بازیابی شد');
+            } else {
+              showToast(res.error, 'error');
+            }
+          } catch {
+            showToast('فایل JSON معتبر نیست.', 'error');
+          } finally {
+            importInput.value = '';
+          }
+        },
+      },
+    });
+
+    const backupRow = el(
+      'div',
+      { className: 'setting-row' },
+      el(
+        'button',
+        {
+          className: 'btn',
+          type: 'button',
+          on: {
+            click: () => {
+              const payload = store.exportBackup();
+              const blob = new Blob([JSON.stringify(payload, null, 2)], {
+                type: 'application/json',
+              });
+              const now = new Date();
+              const filename = `tabnegar-backup-${now.getFullYear()}-${pad2(
+                now.getMonth() + 1
+              )}-${pad2(now.getDate())}.json`;
+              const url = URL.createObjectURL(blob);
+              const a = el('a', { href: url, attrs: { download: filename } });
+              a.click();
+              window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+              showToast('فایل پشتیبان دانلود شد');
+            },
+          },
+        },
+        icon('download', 15),
+        el('span', { text: 'خروجی JSON' })
+      ),
+      el(
+        'button',
+        {
+          className: 'btn',
+          type: 'button',
+          on: { click: () => importInput.click() },
+        },
+        icon('upload', 15),
+        el('span', { text: 'بازیابی فایل' })
+      ),
+      importInput
+    );
+
+    const resetAppearanceRow =
+      confirmResetMode === 'appearance'
+        ? el(
+            'div',
+            { className: 'setting-row' },
+            el('span', { className: 'field-error', text: 'تنظیمات ظاهر و پس‌زمینه ریست شود؟' }),
+            el(
+              'div',
+              { className: 'modal-actions-end' },
+              el('button', {
+                className: 'btn btn-ghost',
+                type: 'button',
+                text: 'انصراف',
+                on: {
+                  click: () => {
+                    confirmResetMode = 'none';
+                    render();
+                  },
+                },
+              }),
+              el('button', {
+                className: 'btn btn-danger',
+                type: 'button',
+                text: 'تأیید',
+                on: {
+                  click: async () => {
+                    confirmResetMode = 'none';
+                    await store.resetAppearance();
+                    onWeatherCityChanged();
+                    showToast('تنظیمات ظاهری بازنشانی شد');
+                  },
+                },
+              })
+            )
+          )
+        : el(
+            'div',
+            { className: 'setting-row' },
+            el('span', { className: 'setting-label', text: 'حفظ دسترسی سریع، کارها و یادداشت' }),
+            el('button', {
+              className: 'btn',
+              type: 'button',
+              text: 'بازنشانی تنظیمات ظاهری',
+              on: {
+                click: () => {
+                  confirmResetMode = 'appearance';
+                  render();
+                },
+              },
+            })
+          );
+
+    const resetAllRow =
+      confirmResetMode === 'all'
+        ? el(
+            'div',
+            { className: 'setting-row' },
+            el('span', { className: 'field-error', text: 'همه سایت‌ها، کارها و یادداشت پاک شود؟' }),
+            el(
+              'div',
+              { className: 'modal-actions-end' },
+              el('button', {
+                className: 'btn btn-ghost',
+                type: 'button',
+                text: 'انصراف',
+                on: {
+                  click: () => {
+                    confirmResetMode = 'none';
+                    render();
+                  },
+                },
+              }),
+              el('button', {
+                className: 'btn btn-danger',
+                type: 'button',
+                text: 'پاک‌سازی کامل',
+                on: {
+                  click: async () => {
+                    confirmResetMode = 'none';
+                    await store.resetAll();
+                    onWeatherCityChanged();
+                    showToast('همه داده‌ها به حالت پیش‌فرض بازگشت');
+                  },
+                },
+              })
+            )
+          )
+        : el(
+            'div',
+            { className: 'setting-row' },
+            el('span', { className: 'setting-label', text: 'بازگشت کامل به روز اول' }),
+            el('button', {
+              className: 'btn btn-danger',
+              type: 'button',
+              text: 'پاک‌سازی کامل همه داده‌ها',
+              on: {
+                click: () => {
+                  confirmResetMode = 'all';
+                  render();
+                },
+              },
+            })
+          );
+
+    const dataSection = el(
+      'section',
+      { className: 'settings-section' },
+      el('h3', { className: 'settings-heading', text: 'پشتیبان‌گیری و بازنشانی' }),
+      backupRow,
+      resetAppearanceRow,
+      resetAllRow
+    );
+
+    // 5. Keyboard Shortcuts reference
+    const shortcuts: Array<[string, string]> = [
+      ['جستجو', '/ یا Ctrl+K'],
+      ['تقویم دوگانه', 'C'],
+      ['بوکمارک‌ها', 'B'],
+      ['کارها و یادداشت', 'N'],
+      ['تنظیمات', ','],
+      ['بستن پنل', 'Esc'],
+    ];
+
+    const shortcutSection = el(
+      'section',
+      { className: 'settings-section' },
+      el('h3', { className: 'settings-heading', text: 'میانبرهای کیبورد (مستقل از زبان)' }),
+      el(
+        'div',
+        { className: 'shortcut-grid' },
+        ...shortcuts.map(([label, key]) =>
+          el(
+            'div',
+            { className: 'shortcut-row' },
+            el('span', { text: label }),
+            el('kbd', { className: 'kbd-hint', text: key })
+          )
+        )
+      )
+    );
+
+    body.append(appearanceSection, displaySection, weatherSection, dataSection, shortcutSection);
+
+    if (activeId === 'settings-user-name' || activeId === 'settings-city-search') {
+      const restored = document.getElementById(activeId) as HTMLInputElement | null;
+      if (restored) {
+        restored.focus();
+        restored.setSelectionRange(restored.value.length, restored.value.length);
+      }
+    }
+  }
+
+  function open(instant = false, focusSection?: 'city'): void {
+    confirmResetMode = 'none';
+    applyInstantMode(dialog, instant);
+    if (!dialog.open) {
+      dialog.showModal();
+      triggerBtn.setAttribute('aria-expanded', 'true');
+      render();
+    }
+    if (focusSection === 'city') {
+      cityInputRef?.focus();
+    }
+  }
+
+  function close(instant = false): void {
+    if (!dialog.open) return;
+    confirmResetMode = 'none';
+    applyInstantMode(dialog, instant);
+    dialog.close();
+  }
+
+  function toggle(instant = false): void {
+    if (dialog.open) close(instant);
+    else open(instant);
+  }
+
+  dialog.addEventListener('close', () => {
+    confirmResetMode = 'none';
+    triggerBtn.setAttribute('aria-expanded', 'false');
+  });
+
+  triggerBtn.addEventListener('click', () => toggle(false));
+  store.subscribe(() => {
+    if (dialog.open) render();
+  });
+
+  return {
+    open,
+    close,
+    toggle,
+    isOpen: () => dialog.open,
+  };
+}

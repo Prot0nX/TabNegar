@@ -1,0 +1,100 @@
+export type ShortcutAction =
+  | 'search'
+  | 'calendar'
+  | 'bookmarks'
+  | 'notes'
+  | 'settings'
+  | 'escape';
+
+export interface ShortcutEventLike {
+  code: string;
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
+  target: EventTarget | null;
+}
+
+export interface ShortcutHandlers {
+  onSearch(): void;
+  onCalendar(): void;
+  onBookmarks(): void;
+  onNotes(): void;
+  onSettings(): void;
+  onEscape(): void;
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!target || typeof target !== 'object') return false;
+  const el = target as { tagName?: string; isContentEditable?: boolean };
+  if (el.isContentEditable) return true;
+  const tag = el.tagName?.toUpperCase();
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
+export function resolveShortcutAction(event: ShortcutEventLike): ShortcutAction | null {
+  if (event.code === 'Escape' || event.key === 'Escape') {
+    return 'escape';
+  }
+
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.code === 'KeyK') {
+    return 'search';
+  }
+
+  if (event.ctrlKey || event.metaKey || event.altKey) {
+    return null;
+  }
+
+  if (isEditableTarget(event.target)) {
+    return null;
+  }
+
+  switch (event.code) {
+    case 'Slash':
+      return 'search';
+    case 'KeyC':
+      return 'calendar';
+    case 'KeyB':
+      return 'bookmarks';
+    case 'KeyN':
+      return 'notes';
+    case 'Comma':
+      return 'settings';
+    default:
+      return null;
+  }
+}
+
+export function bindGlobalShortcuts(handlers: ShortcutHandlers): () => void {
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const action = resolveShortcutAction(event);
+    if (!action) return;
+
+    if (action === 'escape') {
+      handlers.onEscape();
+      return;
+    }
+
+    event.preventDefault();
+    switch (action) {
+      case 'search':
+        handlers.onSearch();
+        break;
+      case 'calendar':
+        handlers.onCalendar();
+        break;
+      case 'bookmarks':
+        handlers.onBookmarks();
+        break;
+      case 'notes':
+        handlers.onNotes();
+        break;
+      case 'settings':
+        handlers.onSettings();
+        break;
+    }
+  };
+
+  window.addEventListener('keydown', onKeyDown);
+  return () => window.removeEventListener('keydown', onKeyDown);
+}
