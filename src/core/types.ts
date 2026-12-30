@@ -4,6 +4,7 @@ export type BackgroundKind = 'solid' | 'gradient' | 'image';
 export type GradientPreset = 'mist' | 'sand' | 'dusk' | 'pine';
 export type NumeralSystem = 'fa' | 'en';
 export type CalendarViewMode = 'jalali' | 'gregorian';
+export type MotionMode = 'full' | 'interactive' | 'off';
 
 export interface CityLocation {
   name: string;
@@ -34,6 +35,7 @@ export interface Settings {
   showSeconds: boolean;
   numerals: NumeralSystem;
   quickAccessColumns: number;
+  motion: MotionMode;
   weatherCity: CityLocation;
 }
 
@@ -103,6 +105,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showSeconds: false,
   numerals: 'fa',
   quickAccessColumns: 6,
+  motion: 'full',
   weatherCity: { ...DEFAULT_CITY },
 };
 
@@ -119,3 +122,4 @@ export const VALID_ACCENTS: readonly AccentId[] = ['cobalt', 'slate', 'emerald',
 export const VALID_BG_KINDS: readonly BackgroundKind[] = ['solid', 'gradient', 'image'];
 export const VALID_GRADIENTS: readonly GradientPreset[] = ['mist', 'sand', 'dusk', 'pine'];
 export const VALID_NUMERALS: readonly NumeralSystem[] = ['fa', 'en'];
+export const VALID_MOTIONS: readonly MotionMode[] = ['full', 'interactive', 'off'];

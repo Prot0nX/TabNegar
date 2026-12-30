@@ -231,8 +231,9 @@ export function mountWeather(
   triggerBtn: HTMLButtonElement,
   popoverEl: HTMLElement,
   store: Store,
-  onOpenSettingsCity: () => void
-): { refresh(force?: boolean): Promise<void>; close(instant?: boolean): void } {
+  onOpenSettingsCity: () => void,
+  getPreviewIcon?: () => WeatherIconName | null
+): { refresh(force?: boolean): Promise<void>; close(instant?: boolean): void; syncView(): void } {
   const coordinator = createWeatherRequestCoordinator();
   let loading = false;
   let offlineError = false;
@@ -242,11 +243,13 @@ export function mountWeather(
     triggerBtn.hidden = !settings.visibility.weather;
     if (triggerBtn.hidden) return;
 
+    const previewIcon = getPreviewIcon?.() ?? null;
+
     clear(triggerBtn);
     if (weatherCache) {
       const mapped = mapWmoCode(weatherCache.weatherCode, weatherCache.isDay);
       triggerBtn.append(
-        icon(mapped.icon, 16),
+        icon(previewIcon ?? mapped.icon, 16),
         formatTemp(weatherCache.temperature, settings.numerals),
         el('span', {
           className: 'chip-meta chip-label-hide-sm',
@@ -254,10 +257,10 @@ export function mountWeather(
         })
       );
     } else if (loading) {
-      triggerBtn.append(icon('cloud-sun', 16), el('span', { className: 'weather-skeleton' }));
+      triggerBtn.append(icon(previewIcon ?? 'cloud-sun', 16), el('span', { className: 'weather-skeleton' }));
     } else {
       triggerBtn.append(
-        icon('cloud', 16),
+        icon(previewIcon ?? 'cloud', 16),
         el('span', {
           className: 'chip-meta',
           text: offlineError ? `آفلاین · ${settings.weatherCity.name}` : settings.weatherCity.name,
@@ -308,6 +311,7 @@ export function mountWeather(
       return;
     }
 
+    const previewIcon = getPreviewIcon?.() ?? null;
     const mapped = mapWmoCode(weatherCache.weatherCode, weatherCache.isDay);
     const updatedDate = new Date(weatherCache.fetchedAt);
     const updatedStr = formatDigits(
@@ -327,7 +331,7 @@ export function mountWeather(
       el(
         'div',
         { className: 'modal-actions-end' },
-        icon(mapped.icon, 26),
+        icon(previewIcon ?? mapped.icon, 26),
         el(
           'span',
           { className: 'weather-pop-temp', dir: 'ltr' },
@@ -383,7 +387,7 @@ export function mountWeather(
         el(
           'button',
           {
-            className: 'btn-icon',
+            className: loading ? 'btn-icon is-spinning' : 'btn-icon',
             type: 'button',
             title: 'به‌روزرسانی',
             disabled: loading,
@@ -463,6 +467,10 @@ export function mountWeather(
       if (!popoverEl.matches(':popover-open')) return;
       applyInstantMode(popoverEl, instant);
       popoverEl.hidePopover();
+    },
+    syncView() {
+      renderChip();
+      if (popoverEl.matches(':popover-open')) renderPopover();
     },
   };
 }

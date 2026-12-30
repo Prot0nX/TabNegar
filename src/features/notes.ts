@@ -1,5 +1,6 @@
 import {
   applyInstantMode,
+  attachSegmentedPill,
   clear,
   el,
   enableDialogBackdropFallback,
@@ -29,6 +30,7 @@ export function mountNotesDrawer(
   let activeTab: 'todos' | 'notes' = 'todos';
   let saveTimer: number | undefined;
   let saveStatus: 'saved' | 'saving' = 'saved';
+  let justCheckedId: string | null = null;
 
   const todosTabBtn = el('button', {
     className: 'segmented-btn',
@@ -154,12 +156,13 @@ export function mountNotesDrawer(
     const list = el('ul', { className: 'todo-list' });
     for (const item of todos) {
       const check = el('input', {
-        className: 'todo-check',
+        className: 'todo-check-native',
         type: 'checkbox',
         checked: item.done,
         attrs: { 'aria-label': `تغییر وضعیت «${item.text}»` },
         on: {
           change: async () => {
+            justCheckedId = check.checked ? item.id : null;
             const next = store.getState().todos.map((t) =>
               t.id === item.id ? { ...t, done: check.checked } : t
             );
@@ -167,6 +170,30 @@ export function mountNotesDrawer(
           },
         },
       });
+
+      const checkSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      checkSvg.setAttribute('viewBox', '0 0 16 16');
+      checkSvg.setAttribute('fill', 'none');
+      checkSvg.setAttribute('stroke', 'currentColor');
+      checkSvg.setAttribute('stroke-width', '2.2');
+      checkSvg.setAttribute('stroke-linecap', 'round');
+      checkSvg.setAttribute('stroke-linejoin', 'round');
+      checkSvg.setAttribute('aria-hidden', 'true');
+      checkSvg.setAttribute('class', 'todo-check-svg');
+      const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      poly.setAttribute('points', '3.2 8.4 6.5 11.6 13 4.8');
+      poly.setAttribute(
+        'class',
+        justCheckedId === item.id ? 'todo-check-path is-drawing' : 'todo-check-path'
+      );
+      checkSvg.appendChild(poly);
+
+      const checkWrap = el(
+        'label',
+        { className: 'todo-check-wrap' },
+        check,
+        el('span', { className: 'todo-check-visual' }, checkSvg)
+      );
 
       const delBtn = el(
         'button',
@@ -188,12 +215,13 @@ export function mountNotesDrawer(
         el(
           'li',
           { className: item.done ? 'todo-item is-done' : 'todo-item' },
-          check,
-          el('span', { className: 'todo-text', text: item.text }),
+          checkWrap,
+          el('span', { className: 'todo-text' }, el('span', { className: 'todo-text-strike', text: item.text })),
           delBtn
         )
       );
     }
+    justCheckedId = null;
 
     const completed = todos.length - pending;
 
@@ -284,6 +312,8 @@ export function mountNotesDrawer(
       pending > 0 ? `کارها (${formatDigits(pending, settings.numerals)})` : 'کارها';
     todosTabBtn.setAttribute('aria-selected', activeTab === 'todos' ? 'true' : 'false');
     notesTabBtn.setAttribute('aria-selected', activeTab === 'notes' ? 'true' : 'false');
+    tabList.querySelector('.segmented-pill')?.remove();
+    attachSegmentedPill(tabList, 'notes-tabs', 2, activeTab === 'todos' ? 0 : 1);
 
     clear(body);
     if (activeTab === 'todos') {

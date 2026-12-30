@@ -26,6 +26,7 @@ export function mountClock(container: HTMLElement, store: Store): { destroy(): v
   container.appendChild(block);
 
   let timerId: number | undefined;
+  let prevRenderedTime = '';
 
   function clearTimer(): void {
     if (timerId !== undefined) {
@@ -54,21 +55,41 @@ export function mountClock(container: HTMLElement, store: Store): { destroy(): v
     const seconds = now.getSeconds();
 
     if (showClock) {
-      clear(timeEl);
       const displayHour = settings.clock24h ? hours24 : hours24 % 12 || 12;
       const baseTime = settings.showSeconds
         ? `${pad2(displayHour)}:${pad2(minutes)}:${pad2(seconds)}`
         : `${pad2(displayHour)}:${pad2(minutes)}`;
+      const formatted = formatDigits(baseTime, settings.numerals);
 
-      timeEl.appendChild(document.createTextNode(formatDigits(baseTime, settings.numerals)));
+      if (formatted !== prevRenderedTime || timeEl.childNodes.length === 0) {
+        const chars = Array.from(formatted);
+        const prevChars = Array.from(prevRenderedTime);
+        const sameShape = prevChars.length === chars.length;
 
-      if (!settings.clock24h) {
-        timeEl.appendChild(
-          el('span', {
-            className: 'clock-period',
-            text: hours24 >= 12 ? 'ب.ظ' : 'ق.ظ',
-          })
-        );
+        clear(timeEl);
+        chars.forEach((ch, idx) => {
+          if (ch === ':') {
+            timeEl.appendChild(el('span', { className: 'clock-colon', text: ':' }));
+          } else {
+            const changed = sameShape && prevChars[idx] !== ch;
+            timeEl.appendChild(
+              el('span', {
+                className: changed ? 'clock-digit is-ticking' : 'clock-digit',
+                text: ch,
+              })
+            );
+          }
+        });
+
+        if (!settings.clock24h) {
+          timeEl.appendChild(
+            el('span', {
+              className: 'clock-period',
+              text: hours24 >= 12 ? 'ب.ظ' : 'ق.ظ',
+            })
+          );
+        }
+        prevRenderedTime = formatted;
       }
     }
 
@@ -97,7 +118,12 @@ export function mountClock(container: HTMLElement, store: Store): { destroy(): v
   };
 
   document.addEventListener('visibilitychange', onVisibility);
-  const unsubscribe = store.subscribe(() => render());
+  const unsubscribe = store.subscribe((_, changed) => {
+    if (changed === 'settings' || changed === 'all') {
+      prevRenderedTime = '';
+      render();
+    }
+  });
   render();
 
   return {

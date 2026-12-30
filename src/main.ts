@@ -3,10 +3,11 @@ import './styles/base.css';
 import './styles/layout.css';
 import './styles/components.css';
 import './styles/overlays.css';
+import './styles/motion.css';
 
 import { mountCalendar } from './calendar/calendar-ui';
 import { el } from './core/dom';
-import { icon } from './core/icons';
+import { icon, type WeatherIconName } from './core/icons';
 import { sanitizeWallpaperDataUrl } from './core/sanitize';
 import { createStorageService } from './core/storage';
 import { createStore, type AppState } from './core/store';
@@ -19,6 +20,7 @@ import { mountSearch } from './features/search';
 import { mountSettingsDrawer } from './features/settings';
 import { bindGlobalShortcuts } from './features/shortcuts';
 import { mountWeather } from './features/weather';
+import { mountWeatherAtmosphere } from './features/weather-atmosphere';
 
 function applyVisualTheme(state: Readonly<AppState>): void {
   const { settings, wallpaper } = state;
@@ -35,6 +37,7 @@ function applyVisualTheme(state: Readonly<AppState>): void {
   root.dataset.accent = settings.accent;
   root.dataset.bgKind = settings.background.kind;
   root.dataset.bgGradient = settings.background.gradient;
+  root.dataset.motion = settings.motion;
   root.style.setProperty('--qa-cols', String(settings.quickAccessColumns));
   root.style.setProperty('--wp-blur', `${settings.background.imageBlur}px`);
   root.style.setProperty('--wp-dim', String(settings.background.imageDim));
@@ -209,15 +212,44 @@ async function bootstrap(): Promise<void> {
 
   const notes = mountNotesDrawer(notesDialog, notesBtn, tasksBadge, store);
 
-  let weatherRefreshRef = () => Promise.resolve();
-  const settings = mountSettingsDrawer(settingsDialog, settingsBtn, store, () => {
-    void weatherRefreshRef();
-  });
+  const atmoLayer = document.getElementById('weather-atmosphere');
+  let weatherSyncRef = () => {};
+  const atmosphere = atmoLayer
+    ? mountWeatherAtmosphere(atmoLayer, store, () => weatherSyncRef())
+    : undefined;
 
-  const weather = mountWeather(weatherChipBtn, weatherPopover, store, () => {
-    settings.open(false, 'city');
-  });
+  let weatherRefreshRef = () => Promise.resolve();
+  const settings = mountSettingsDrawer(
+    settingsDialog,
+    settingsBtn,
+    store,
+    () => {
+      void weatherRefreshRef();
+    },
+    atmosphere
+  );
+
+  const weather = mountWeather(
+    weatherChipBtn,
+    weatherPopover,
+    store,
+    () => {
+      settings.open(false, 'city');
+    },
+    () => {
+      const p = atmosphere?.getPreview();
+      return p && p !== 'none' ? (p as WeatherIconName) : null;
+    }
+  );
   weatherRefreshRef = () => weather.refresh(true);
+  weatherSyncRef = () => weather.syncView();
+
+  // Pause 100% of background GPU animations whenever tab is hidden
+  const syncPageHidden = () => {
+    document.documentElement.dataset.pageHidden = document.hidden ? 'true' : 'false';
+  };
+  document.addEventListener('visibilitychange', syncPageHidden);
+  syncPageHidden();
 
   function closeAllOverlays(instant: boolean): void {
     calendar.close(instant);

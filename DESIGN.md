@@ -30,3 +30,7 @@
 - **Curves:** `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`, `--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1)`.
 - **Durations:** Press `:active` `scale(0.97)` in `120ms`; Popovers `160ms` in / `120ms` out from `scale(0.96)` (origin-aware); RTL `<dialog>` Drawers slide from `inline-end` (left edge in RTL) in `220ms` in / `160ms` out via `@starting-style`, `transition-behavior: allow-discrete`, and `overlay`.
 - **Accessibility:** Hover effects gated by `@media (hover: hover) and (pointer: fine)`; `prefers-reduced-motion: reduce` removes transforms/slides and falls back to `100ms` fade.
+- **Bespoke Micro-Animations (`src/styles/motion.css`, `src/features/weather-atmosphere.ts`):**
+  - 3-state user control (`settings.motion`: `full` | `interactive` | `off`, default `full`) + automatic `animation-play-state: paused` on `document.hidden`.
+  - Pure CSS GPU weather-synced layer (`#weather-atmosphere`, `contain: strict`, `transform`/`opacity` only, auto-disabled over photo wallpapers) + animated SVG weather icons (`sun`, `moon`, `cloud`, `fog`, `rain`, `snow`, `storm`) + temporary preview strip in Settings.
+  - Clock changed-digit vertical blur shift (`190ms`) + soft colon breath, equal-column `translateX` sliding segmented pills (`180ms`), tactile SVG checkmark draw (`stroke-dashoffset`) + pin/copy morphs + refresh spin, Quick Access stationary-tile child-lift (`translateY(-2px)`), and pointer-only panel stagger (0ms on keyboard).

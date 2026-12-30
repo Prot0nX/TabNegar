@@ -1,9 +1,9 @@
 type SvgShape =
-  | ['path', string]
-  | ['circle', number, number, number]
-  | ['line', number, number, number, number]
-  | ['rect', number, number, number, number, number?]
-  | ['polyline', string];
+  | ['path', string, string?]
+  | ['circle', number, number, number, string?]
+  | ['line', number, number, number, number, string?]
+  | ['rect', number, number, number, number, number?, string?]
+  | ['polyline', string, string?];
 
 export type WeatherIconName =
   | 'sun'
@@ -126,55 +126,67 @@ const ICON_SHAPES: Record<IconName, SvgShape[]> = {
     ['polyline', '7 7 17 7 17 17'],
   ],
   sun: [
-    ['circle', 12, 12, 4],
-    ['line', 12, 2, 12, 4],
-    ['line', 12, 20, 12, 22],
-    ['line', 4.93, 4.93, 6.34, 6.34],
-    ['line', 17.66, 17.66, 19.07, 19.07],
-    ['line', 2, 12, 4, 12],
-    ['line', 20, 12, 22, 12],
-    ['line', 4.93, 19.07, 6.34, 17.66],
-    ['line', 17.66, 6.34, 19.07, 4.93],
+    ['circle', 12, 12, 4, 'w-sun-core'],
+    ['line', 12, 2, 12, 4, 'w-sun-ray'],
+    ['line', 12, 20, 12, 22, 'w-sun-ray'],
+    ['line', 4.93, 4.93, 6.34, 6.34, 'w-sun-ray'],
+    ['line', 17.66, 17.66, 19.07, 19.07, 'w-sun-ray'],
+    ['line', 2, 12, 4, 12, 'w-sun-ray'],
+    ['line', 20, 12, 22, 12, 'w-sun-ray'],
+    ['line', 4.93, 19.07, 6.34, 17.66, 'w-sun-ray'],
+    ['line', 17.66, 6.34, 19.07, 4.93, 'w-sun-ray'],
   ],
-  moon: [['path', 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z']],
+  moon: [['path', 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z', 'w-moon-body']],
   'cloud-sun': [
-    ['path', 'M12 2v2'],
-    ['path', 'M4.93 4.93l1.41 1.41'],
-    ['path', 'M20 12h2'],
-    ['path', 'M19.07 4.93l-1.41 1.41'],
-    ['path', 'M15.947 12.65a4 4 0 0 0-5.925-4.128'],
-    ['path', 'M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6z'],
+    ['path', 'M12 2v2', 'w-sun-pulse'],
+    ['path', 'M4.93 4.93l1.41 1.41', 'w-sun-pulse'],
+    ['path', 'M20 12h2', 'w-sun-pulse'],
+    ['path', 'M19.07 4.93l-1.41 1.41', 'w-sun-pulse'],
+    ['path', 'M15.947 12.65a4 4 0 0 0-5.925-4.128', 'w-sun-pulse'],
+    ['path', 'M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6z', 'w-cloud-body'],
   ],
   'cloud-moon': [
-    ['path', 'M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6z'],
-    ['path', 'M18 11a4 4 0 0 0-4.9-5.2A5 5 0 0 1 18 11z'],
+    ['path', 'M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6z', 'w-cloud-body'],
+    ['path', 'M18 11a4 4 0 0 0-4.9-5.2A5 5 0 0 1 18 11z', 'w-moon-body'],
   ],
-  cloud: [['path', 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z']],
+  cloud: [['path', 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z', 'w-cloud-body']],
   fog: [
-    ['path', 'M4 14h16'],
-    ['path', 'M6 18h12'],
-    ['path', 'M17.5 10H9a4.5 4.5 0 0 1 4.2-6 4 4 0 0 1 4.3 6z'],
+    ['path', 'M4 14h16', 'w-fog-1'],
+    ['path', 'M6 18h12', 'w-fog-2'],
+    ['path', 'M17.5 10H9a4.5 4.5 0 0 1 4.2-6 4 4 0 0 1 4.3 6z', 'w-cloud-body'],
   ],
   rain: [
-    ['path', 'M16 13V17'],
-    ['path', 'M8 13V17'],
-    ['path', 'M12 15V19'],
-    ['path', 'M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25'],
+    ['path', 'M16 13V17', 'w-drop w-drop-3'],
+    ['path', 'M8 13V17', 'w-drop w-drop-1'],
+    ['path', 'M12 15V19', 'w-drop w-drop-2'],
+    ['path', 'M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25', 'w-cloud-body'],
   ],
   snow: [
-    ['path', 'M20 17.58A5 5 0 0 0 18 8h-1.26A8 8 0 1 0 4 16.25'],
-    ['line', 8, 16, 8.01, 16],
-    ['line', 8, 20, 8.01, 20],
-    ['line', 12, 18, 12.01, 18],
-    ['line', 12, 22, 12.01, 22],
-    ['line', 16, 16, 16.01, 16],
-    ['line', 16, 20, 16.01, 20],
+    ['path', 'M20 17.58A5 5 0 0 0 18 8h-1.26A8 8 0 1 0 4 16.25', 'w-cloud-body'],
+    ['line', 8, 16, 8.01, 16, 'w-flake w-flake-1'],
+    ['line', 8, 20, 8.01, 20, 'w-flake w-flake-2'],
+    ['line', 12, 18, 12.01, 18, 'w-flake w-flake-3'],
+    ['line', 12, 22, 12.01, 22, 'w-flake w-flake-1'],
+    ['line', 16, 16, 16.01, 16, 'w-flake w-flake-2'],
+    ['line', 16, 20, 16.01, 20, 'w-flake w-flake-3'],
   ],
   storm: [
-    ['path', 'M19 16.9A5 5 0 0 0 18 7h-1.26a8 8 0 1 0-11.62 9'],
-    ['polyline', '13 11 9 17 15 17 11 23'],
+    ['path', 'M19 16.9A5 5 0 0 0 18 7h-1.26a8 8 0 1 0-11.62 9', 'w-cloud-body'],
+    ['polyline', '13 11 9 17 15 17 11 23', 'w-bolt'],
   ],
 };
+
+const WEATHER_ICONS = new Set<IconName>([
+  'sun',
+  'moon',
+  'cloud-sun',
+  'cloud-moon',
+  'cloud',
+  'fog',
+  'rain',
+  'snow',
+  'storm',
+]);
 
 export function icon(name: IconName, size = 18): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
@@ -188,30 +200,59 @@ export function icon(name: IconName, size = 18): SVGSVGElement {
   svg.setAttribute('stroke-linejoin', 'round');
   svg.setAttribute('aria-hidden', 'true');
 
+  if (WEATHER_ICONS.has(name)) {
+    svg.setAttribute('class', `tn-w-icon tn-w-${name}`);
+  }
+
+  // Group sun rays so they rotate smoothly as one compositor layer
+  let sunRaysGroup: SVGGElement | null = null;
+  if (name === 'sun') {
+    sunRaysGroup = document.createElementNS(SVG_NS, 'g');
+    sunRaysGroup.setAttribute('class', 'w-sun-rays');
+  }
+
   for (const shape of ICON_SHAPES[name]) {
     const type = shape[0];
     const node = document.createElementNS(SVG_NS, type);
+    let cls: string | undefined;
+
     if (type === 'path') {
       node.setAttribute('d', shape[1]);
+      cls = shape[2];
     } else if (type === 'circle') {
       node.setAttribute('cx', String(shape[1]));
       node.setAttribute('cy', String(shape[2]));
       node.setAttribute('r', String(shape[3]));
+      cls = shape[4];
     } else if (type === 'line') {
       node.setAttribute('x1', String(shape[1]));
       node.setAttribute('y1', String(shape[2]));
       node.setAttribute('x2', String(shape[3]));
       node.setAttribute('y2', String(shape[4]));
+      cls = shape[5];
     } else if (type === 'rect') {
       node.setAttribute('x', String(shape[1]));
       node.setAttribute('y', String(shape[2]));
       node.setAttribute('width', String(shape[3]));
       node.setAttribute('height', String(shape[4]));
       if (shape[5] !== undefined) node.setAttribute('rx', String(shape[5]));
+      cls = shape[6];
     } else if (type === 'polyline') {
       node.setAttribute('points', shape[1]);
+      cls = shape[2];
     }
-    svg.appendChild(node);
+
+    if (cls) node.setAttribute('class', cls);
+
+    if (sunRaysGroup && cls === 'w-sun-ray') {
+      sunRaysGroup.appendChild(node);
+    } else {
+      svg.appendChild(node);
+    }
+  }
+
+  if (sunRaysGroup) {
+    svg.appendChild(sunRaysGroup);
   }
 
   return svg;

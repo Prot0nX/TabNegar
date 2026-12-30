@@ -1,0 +1,757 @@
+/* ==========================================================================
+   TabNegar Bespoke GPU Micro-Animations (transform / opacity / stroke-dashoffset only)
+   ========================================================================== */
+
+/* 1. Ambient Weather Atmosphere Layer (pure compositor, contain: strict) */
+.weather-atmosphere {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  contain: strict;
+}
+
+.atmo-sun-glow {
+  position: absolute;
+  inset-block-start: -140px;
+  inset-inline-start: -90px;
+  inline-size: 460px;
+  block-size: 460px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    light-dark(rgba(245, 178, 66, 0.2), rgba(245, 178, 66, 0.11)) 0%,
+    light-dark(rgba(245, 178, 66, 0.06), rgba(245, 178, 66, 0.03)) 45%,
+    transparent 72%
+  );
+  animation: tn-sun-breathe 11s ease-in-out infinite;
+}
+
+.atmo-sun-glow.is-soft {
+  opacity: 0.65;
+}
+
+.atmo-sun-halo {
+  position: absolute;
+  inset-block-start: -60px;
+  inset-inline-start: 40px;
+  inline-size: 320px;
+  block-size: 320px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    light-dark(rgba(13, 110, 138, 0.08), rgba(76, 195, 224, 0.07)) 0%,
+    transparent 70%
+  );
+  animation: tn-sun-breathe 15s ease-in-out -4s infinite;
+}
+
+.atmo-moon-glow {
+  position: absolute;
+  inset-block-start: -130px;
+  inset-inline-start: -70px;
+  inline-size: 400px;
+  block-size: 400px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    light-dark(rgba(79, 108, 176, 0.12), rgba(147, 197, 253, 0.11)) 0%,
+    transparent 70%
+  );
+  animation: tn-sun-breathe 13s ease-in-out infinite;
+}
+
+.atmo-star {
+  position: absolute;
+  inline-size: 2.5px;
+  block-size: 2.5px;
+  border-radius: 50%;
+  background: light-dark(rgba(60, 82, 130, 0.45), rgba(226, 238, 255, 0.72));
+  animation: tn-star-twinkle 4.2s ease-in-out infinite;
+}
+
+.atmo-cloud {
+  position: absolute;
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at center,
+    light-dark(rgba(110, 125, 145, 0.12), rgba(180, 198, 222, 0.075)) 0%,
+    transparent 70%
+  );
+}
+
+.atmo-cloud-1 {
+  inset-block-start: -40px;
+  left: -10%;
+  inline-size: 56vw;
+  block-size: 220px;
+  animation: tn-cloud-drift 28s ease-in-out infinite alternate;
+}
+
+.atmo-cloud-2 {
+  inset-block-start: 40px;
+  left: 38%;
+  inline-size: 48vw;
+  block-size: 180px;
+  animation: tn-cloud-drift 34s ease-in-out -10s infinite alternate-reverse;
+}
+
+.atmo-fog {
+  position: absolute;
+  left: -15%;
+  inline-size: 130%;
+  block-size: 170px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    light-dark(rgba(120, 130, 142, 0.11), rgba(190, 202, 220, 0.07)) 50%,
+    transparent 100%
+  );
+}
+
+.atmo-fog-1 {
+  inset-block-start: 10%;
+  animation: tn-cloud-drift 22s ease-in-out infinite alternate;
+}
+
+.atmo-fog-2 {
+  inset-block-start: 28%;
+  animation: tn-cloud-drift 27s ease-in-out -8s infinite alternate-reverse;
+}
+
+.atmo-rain-drop {
+  position: absolute;
+  top: -32px;
+  inline-size: 1.5px;
+  block-size: 26px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    light-dark(rgba(13, 110, 138, 0.34), rgba(125, 211, 252, 0.32)) 100%
+  );
+  animation: tn-rain-fall 1.35s linear infinite;
+}
+
+.atmo-rain-drop.is-storm {
+  block-size: 30px;
+  animation-name: tn-storm-rain;
+}
+
+.atmo-lightning {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    70% 55% at 65% 0%,
+    light-dark(rgba(147, 197, 253, 0.22), rgba(186, 230, 253, 0.16)) 0%,
+    transparent 70%
+  );
+  opacity: 0;
+  animation: tn-storm-flash 9.5s linear infinite;
+}
+
+.atmo-snow-flake {
+  position: absolute;
+  top: -12px;
+  border-radius: 50%;
+  background: light-dark(rgba(71, 95, 125, 0.36), rgba(241, 245, 249, 0.56));
+  animation: tn-snow-fall 7.5s linear infinite;
+}
+
+@keyframes tn-sun-breathe {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(10px, 6px, 0) scale(1.07);
+    opacity: 1;
+  }
+}
+
+@keyframes tn-star-twinkle {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes tn-cloud-drift {
+  0% {
+    transform: translate3d(-4%, 0, 0);
+  }
+  100% {
+    transform: translate3d(5%, 0, 0);
+  }
+}
+
+@keyframes tn-rain-fall {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(9deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(-26px, 52vh, 0) rotate(9deg);
+    opacity: 0;
+  }
+}
+
+@keyframes tn-storm-rain {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(14deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate3d(-48px, 56vh, 0) rotate(14deg);
+    opacity: 0;
+  }
+}
+
+@keyframes tn-storm-flash {
+  0%,
+  86%,
+  90%,
+  93%,
+  100% {
+    opacity: 0;
+  }
+  87.5% {
+    opacity: 0.85;
+  }
+  91.2% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes tn-snow-fall {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate3d(18px, 28vh, 0);
+  }
+  85% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(-12px, 56vh, 0);
+    opacity: 0;
+  }
+}
+
+/* 2. Living SVG Weather Icons (pure CSS transforms inside SVG) */
+.tn-w-icon .w-sun-rays {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  animation: tn-w-spin 28s linear infinite;
+}
+
+.tn-w-icon .w-sun-core,
+.tn-w-icon .w-sun-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tn-w-pulse 4.5s ease-in-out infinite;
+}
+
+.tn-w-icon .w-moon-body {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tn-w-moon 6.5s ease-in-out infinite;
+}
+
+.tn-w-icon .w-cloud-body {
+  animation: tn-w-cloud 5.5s ease-in-out infinite;
+}
+
+.tn-w-icon .w-fog-1 {
+  animation: tn-w-fog 4.2s ease-in-out infinite;
+}
+
+.tn-w-icon .w-fog-2 {
+  animation: tn-w-fog 4.2s ease-in-out -2.1s infinite;
+}
+
+.tn-w-icon .w-drop {
+  animation: tn-w-drop 1.4s ease-in-out infinite;
+}
+
+.tn-w-icon .w-drop-2 {
+  animation-delay: -0.45s;
+}
+
+.tn-w-icon .w-drop-3 {
+  animation-delay: -0.9s;
+}
+
+.tn-w-icon .w-flake {
+  animation: tn-w-flake 2.4s ease-in-out infinite;
+}
+
+.tn-w-icon .w-flake-2 {
+  animation-delay: -0.8s;
+}
+
+.tn-w-icon .w-flake-3 {
+  animation-delay: -1.6s;
+}
+
+.tn-w-icon .w-bolt {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tn-w-bolt 4.8s ease-in-out infinite;
+}
+
+@keyframes tn-w-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes tn-w-pulse {
+  0%,
+  100% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes tn-w-moon {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes tn-w-cloud {
+  0%,
+  100% {
+    transform: translateX(-0.9px);
+  }
+  50% {
+    transform: translateX(0.9px);
+  }
+}
+
+@keyframes tn-w-fog {
+  0%,
+  100% {
+    transform: translateX(-1.3px);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translateX(1.3px);
+    opacity: 1;
+  }
+}
+
+@keyframes tn-w-drop {
+  0% {
+    transform: translateY(-2px);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(3px);
+    opacity: 0;
+  }
+}
+
+@keyframes tn-w-flake {
+  0%,
+  100% {
+    transform: translate(0, -1.5px);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate(1px, 2px);
+    opacity: 1;
+  }
+}
+
+@keyframes tn-w-bolt {
+  0%,
+  72%,
+  82%,
+  100% {
+    opacity: 0.72;
+  }
+  76% {
+    opacity: 1;
+  }
+}
+
+/* 3. Clock Digit Shift & Soft Colon Breath */
+.clock-digit {
+  display: inline-block;
+}
+
+.clock-digit.is-ticking {
+  animation: tn-digit-in 190ms var(--ease-out);
+}
+
+.clock-colon {
+  display: inline-block;
+  margin-inline: 1px;
+  animation: tn-colon-breath 2.8s ease-in-out infinite;
+}
+
+@keyframes tn-digit-in {
+  from {
+    opacity: 0.15;
+    transform: translateY(22%) scale(0.96);
+    filter: blur(1.5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes tn-colon-breath {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* 4. Sliding Segmented Pill Indicator (pure translateX) */
+.segmented {
+  position: relative;
+}
+
+.segmented-pill {
+  position: absolute;
+  inset-block: 3px;
+  inset-inline-start: 3px;
+  border-radius: 7px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
+  z-index: 0;
+  transition: transform 180ms var(--ease-out);
+}
+
+.segmented-pill.is-instant {
+  transition-duration: 0ms;
+}
+
+.segmented.has-pill .segmented-btn {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 5. Tactile Tasks SVG Checkmark & RTL Strikethrough */
+.todo-check-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 20px;
+  block-size: 20px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.todo-check-native {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.todo-check-visual {
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 5px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-ink);
+  transition: background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.todo-check-native:focus-visible + .todo-check-visual {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.todo-check-wrap:active .todo-check-visual {
+  transform: scale(0.9);
+}
+
+.todo-check-svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
+.todo-check-path {
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+  transition: stroke-dashoffset 200ms var(--ease-out);
+}
+
+.todo-check-native:checked + .todo-check-visual {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.todo-check-native:checked + .todo-check-visual .todo-check-path {
+  stroke-dashoffset: 0;
+}
+
+.todo-check-path.is-drawing {
+  animation: tn-check-draw 220ms var(--ease-out) forwards;
+}
+
+@keyframes tn-check-draw {
+  from {
+    stroke-dashoffset: 20;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.todo-text-strike {
+  position: relative;
+  display: inline;
+  transition: color 180ms var(--ease-out);
+}
+
+.todo-item.is-done .todo-text {
+  text-decoration: none;
+}
+
+.todo-item.is-done .todo-text-strike {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--ink-muted);
+}
+
+/* 6. Icon Morph (Pin -> Check, Copy -> Check) & Refresh Spin */
+.is-icon-morph {
+  animation: tn-icon-morph 200ms var(--ease-out);
+}
+
+.is-copied {
+  color: var(--ink-success) !important;
+}
+
+.is-spinning svg {
+  animation: tn-w-spin 680ms linear infinite;
+}
+
+@keyframes tn-icon-morph {
+  from {
+    opacity: 0.35;
+    transform: scale(0.8);
+    filter: blur(1.5px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
+/* 7. Quick Access Child-Lift (tile stays stationary, inner icon box lifts) */
+.qa-icon-box {
+  transition: transform 180ms var(--ease-out),
+    border-color var(--dur-ui) var(--ease-out),
+    box-shadow var(--dur-ui) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .qa-tile:hover .qa-icon-box {
+    transform: translateY(-2px);
+  }
+}
+
+.qa-link:active {
+  transform: none;
+}
+
+.qa-link:active .qa-icon-box {
+  transform: translateY(0) scale(0.95);
+}
+
+/* 8. Tight Pointer-Only Stagger (bypassed completely on keyboard data-instant) */
+.tn-popover.has-stagger:not([data-instant]) .cal-nav,
+.tn-popover.has-stagger:not([data-instant]) .cal-grid,
+.tn-popover.has-stagger:not([data-instant]) .cal-detail,
+.tn-drawer.has-stagger:not([data-instant]) .bm-list > :nth-child(-n + 6) {
+  animation: tn-stagger-in 180ms var(--ease-out) both;
+}
+
+.tn-popover.has-stagger:not([data-instant]) .cal-nav {
+  animation-delay: 15ms;
+}
+.tn-popover.has-stagger:not([data-instant]) .cal-grid {
+  animation-delay: 40ms;
+}
+.tn-popover.has-stagger:not([data-instant]) .cal-detail {
+  animation-delay: 75ms;
+}
+
+.tn-drawer.has-stagger:not([data-instant]) .bm-list > :nth-child(1) { animation-delay: 20ms; }
+.tn-drawer.has-stagger:not([data-instant]) .bm-list > :nth-child(2) { animation-delay: 42ms; }
+.tn-drawer.has-stagger:not([data-instant]) .bm-list > :nth-child(3) { animation-delay: 64ms; }
+.tn-drawer.has-stagger:not([data-instant]) .bm-list > :nth-child(4) { animation-delay: 86ms; }
+.tn-drawer.has-stagger:not([data-instant]) .bm-list > :nth-child(5) { animation-delay: 108ms; }
+.tn-drawer.has-stagger:not([data-instant]) .bm-list > :nth-child(6) { animation-delay: 126ms; }
+
+@keyframes tn-stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Weather Preview Strip inside Settings */
+.weather-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.weather-preview-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-block-size: 52px;
+  padding: 6px 4px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-secondary);
+  font-size: 0.7rem;
+  font-weight: 500;
+  transition: background-color var(--dur-ui) var(--ease-out),
+    border-color var(--dur-ui) var(--ease-out),
+    color var(--dur-ui) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.weather-preview-btn:active {
+  transform: scale(0.96);
+}
+
+.weather-preview-btn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--ink-primary);
+}
+
+/* 9. Pause 100% of background motion when tab is hidden */
+:root[data-page-hidden='true'] *,
+:root[data-page-hidden='true'] *::before,
+:root[data-page-hidden='true'] *::after {
+  animation-play-state: paused !important;
+}
+
+/* 10. Explicit Motion Mode = 'off' & OS prefers-reduced-motion */
+:root[data-motion='off'] .weather-atmosphere,
+:root[data-motion='interactive'] .weather-atmosphere {
+  display: none;
+}
+
+:root[data-motion='off'] .tn-w-icon *,
+:root[data-motion='off'] .clock-digit,
+:root[data-motion='off'] .clock-colon,
+:root[data-motion='off'] .is-icon-morph,
+:root[data-motion='off'] .has-stagger * {
+  animation: none !important;
+}
+
+:root[data-motion='off'] .segmented-pill,
+:root[data-motion='off'] .todo-check-path,
+:root[data-motion='off'] .qa-icon-box {
+  transition-duration: 0ms !important;
+}
+
+:root[data-motion='off'] .qa-tile:hover .qa-icon-box {
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weather-atmosphere {
+    display: none !important;
+  }
+
+  .tn-w-icon *,
+  .clock-colon,
+  .has-stagger * {
+    animation: none !important;
+  }
+
+  .clock-digit.is-ticking,
+  .is-icon-morph {
+    animation: tn-reduced-fade 120ms ease !important;
+  }
+
+  .qa-tile:hover .qa-icon-box {
+    transform: none !important;
+  }
+
+  .segmented-pill {
+    transition-duration: 0ms !important;
+  }
+}
+
+@keyframes tn-reduced-fade {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}

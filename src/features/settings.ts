@@ -1,5 +1,6 @@
 import {
   applyInstantMode,
+  attachSegmentedPill,
   clear,
   el,
   enableDialogBackdropFallback,
@@ -13,10 +14,15 @@ import type {
   BackgroundKind,
   CityLocation,
   GradientPreset,
+  MotionMode,
   NumeralSystem,
   ThemeMode,
 } from '../core/types';
 import { searchCities } from './weather';
+import {
+  WEATHER_PREVIEW_OPTIONS,
+  type AtmosphereController,
+} from './weather-atmosphere';
 
 export interface SettingsController {
   open(instant?: boolean, focusSection?: 'city'): void;
@@ -88,7 +94,8 @@ export function mountSettingsDrawer(
   dialog: HTMLDialogElement,
   triggerBtn: HTMLButtonElement,
   store: Store,
-  onWeatherCityChanged: () => void
+  onWeatherCityChanged: () => void,
+  atmosphere?: AtmosphereController
 ): SettingsController {
   enableDialogBackdropFallback(dialog);
 
@@ -161,6 +168,12 @@ export function mountSettingsDrawer(
         })
       )
     );
+    attachSegmentedPill(
+      themeSeg,
+      'settings-theme',
+      themeOptions.length,
+      Math.max(0, themeOptions.findIndex((o) => o.id === settings.theme))
+    );
 
     const swatchRow = el(
       'div',
@@ -206,6 +219,38 @@ export function mountSettingsDrawer(
         })
       )
     );
+    attachSegmentedPill(
+      bgSeg,
+      'settings-bg',
+      bgKinds.length,
+      Math.max(0, bgKinds.findIndex((o) => o.id === settings.background.kind))
+    );
+
+    const motionOptions: Array<{ id: MotionMode; label: string }> = [
+      { id: 'full', label: 'کامل' },
+      { id: 'interactive', label: 'تعاملی' },
+      { id: 'off', label: 'خاموش' },
+    ];
+    const motionSeg = el(
+      'div',
+      { className: 'segmented', role: 'group', attrs: { 'aria-label': 'سطح میکروانیمیشن‌ها' } },
+      ...motionOptions.map((opt) =>
+        el('button', {
+          className: 'segmented-btn',
+          type: 'button',
+          text: opt.label,
+          dataset: { settingKey: `motion-${opt.id}` },
+          attrs: { 'aria-pressed': settings.motion === opt.id ? 'true' : 'false' },
+          on: { click: () => void store.updateSettings({ motion: opt.id }) },
+        })
+      )
+    );
+    attachSegmentedPill(
+      motionSeg,
+      'settings-motion',
+      motionOptions.length,
+      Math.max(0, motionOptions.findIndex((o) => o.id === settings.motion))
+    );
 
     const appearanceSection = el(
       'section',
@@ -213,8 +258,53 @@ export function mountSettingsDrawer(
       el('h3', { className: 'settings-heading', text: 'ظاهر و پس‌زمینه' }),
       el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'تم صفحه' }), themeSeg),
       el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'رنگ تأکید' }), swatchRow),
-      el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'پس‌زمینه' }), bgSeg)
+      el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'پس‌زمینه' }), bgSeg),
+      el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'میکروانیمیشن‌ها' }), motionSeg)
     );
+
+    if (settings.motion === 'full' && atmosphere) {
+      const currentPreview = atmosphere.getPreview();
+      const hasPhoto = settings.background.kind === 'image' && Boolean(wallpaper);
+      const previewGrid = el(
+        'div',
+        { className: 'weather-preview-grid', role: 'group', attrs: { 'aria-label': 'پیش‌نمایش موقت اتمسفر آب‌وهوا' } },
+        ...WEATHER_PREVIEW_OPTIONS.map((opt) => {
+          const isActive =
+            opt.id === 'auto' ? currentPreview === null : currentPreview === opt.id;
+          return el(
+            'button',
+            {
+              className: 'weather-preview-btn',
+              type: 'button',
+              dataset: { settingKey: `preview-${opt.id}` },
+              attrs: { 'aria-pressed': isActive ? 'true' : 'false' },
+              on: {
+                click: () => {
+                  atmosphere.setPreview(opt.id === 'auto' ? null : opt.id);
+                  render();
+                },
+              },
+            },
+            icon(opt.icon, 16),
+            el('span', { text: opt.label })
+          );
+        })
+      );
+
+      appearanceSection.appendChild(
+        el(
+          'div',
+          { className: 'setting-row-col' },
+          el('span', {
+            className: 'field-label',
+            text: hasPhoto
+              ? 'پیش‌نمایش اتمسفر هوا (روی تصویر پس‌زمینه خودکار خاموش است)'
+              : 'پیش‌نمایش موقت اتمسفر و آیکون هوا',
+          }),
+          previewGrid
+        )
+      );
+    }
 
     if (settings.background.kind === 'gradient') {
       const gradGrid = el(
@@ -421,6 +511,8 @@ export function mountSettingsDrawer(
       })
     );
 
+    attachSegmentedPill(clockFormatSeg, 'settings-clock', 2, settings.clock24h ? 0 : 1);
+
     const numSeg = el(
       'div',
       { className: 'segmented', role: 'group', attrs: { 'aria-label': 'نوع ارقام' } },
@@ -438,6 +530,7 @@ export function mountSettingsDrawer(
         })
       )
     );
+    attachSegmentedPill(numSeg, 'settings-numerals', 2, settings.numerals === 'fa' ? 0 : 1);
 
     const displaySection = el(
       'section',

@@ -12,6 +12,7 @@ import {
   el,
   enableDialogBackdropFallback,
   monogramFor,
+  triggerPointerStagger,
 } from '../core/dom';
 import { icon } from '../core/icons';
 import type { Store } from '../core/store';
@@ -47,6 +48,7 @@ export function mountBookmarksDrawer(
   let tree: BookmarkNode[] = [];
   let flat: FlatBookmark[] = [];
   let query = '';
+  let justPinnedUrl: string | null = null;
   const expandedFolders = new Set<string>();
   let initializedExpanded = false;
 
@@ -123,7 +125,12 @@ export function mountBookmarksDrawer(
     pinned: Set<string>,
     folderPath?: string
   ): HTMLElement {
-    const isPinned = pinned.has(normalizeUrlKey(url));
+    const normKey = normalizeUrlKey(url);
+    const isPinned = pinned.has(normKey);
+    const iconSvg = icon(isPinned ? 'check' : 'pin', 15);
+    if (justPinnedUrl === normKey && isPinned) {
+      iconSvg.classList.add('is-icon-morph');
+    }
 
     const pinBtn = el(
       'button',
@@ -138,11 +145,12 @@ export function mountBookmarksDrawer(
         },
         on: {
           click: () => {
+            justPinnedUrl = normKey;
             onPin(title, url);
           },
         },
       },
-      icon(isPinned ? 'check' : 'pin', 15)
+      iconSvg
     );
 
     return el(
@@ -253,6 +261,7 @@ export function mountBookmarksDrawer(
     }
 
     renderFolderNodes(tree, pinned, listContainer);
+    justPinnedUrl = null;
     if (focusFolderId) {
       listContainer.querySelector<HTMLElement>(`[data-folder-id="${CSS.escape(focusFolderId)}"]`)?.focus();
     }
@@ -282,6 +291,7 @@ export function mountBookmarksDrawer(
       dialog.showModal();
       triggerBtn.setAttribute('aria-expanded', 'true');
       renderList();
+      triggerPointerStagger(dialog, instant);
       searchInput.focus();
     }
   }

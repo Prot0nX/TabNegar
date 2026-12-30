@@ -103,8 +103,57 @@ export function clear(node: Element): void {
 export function applyInstantMode(target: HTMLElement, instant: boolean): void {
   if (instant) {
     target.setAttribute('data-instant', '');
+    target.classList.remove('has-stagger');
   } else {
     target.removeAttribute('data-instant');
+  }
+}
+
+export function triggerPointerStagger(target: HTMLElement, instant: boolean): void {
+  if (instant) {
+    target.classList.remove('has-stagger');
+    return;
+  }
+  target.classList.remove('has-stagger');
+  // Force restart only on pointer-initiated open
+  void target.offsetWidth;
+  target.classList.add('has-stagger');
+}
+
+const segmentPillMemory = new Map<string, number>();
+
+export function attachSegmentedPill(
+  group: HTMLElement,
+  key: string,
+  count: number,
+  activeIndex: number
+): void {
+  if (count < 2 || activeIndex < 0 || activeIndex >= count) return;
+  group.classList.add('has-pill');
+
+  const pill = document.createElement('span');
+  pill.className = 'segmented-pill';
+  pill.setAttribute('aria-hidden', 'true');
+  pill.style.width = `calc((100% - 6px - ${(count - 1) * 2}px) / ${count})`;
+
+  const transformFor = (idx: number) =>
+    idx === 0 ? 'translateX(0)' : `translateX(calc(${idx} * (-100% - 2px)))`;
+
+  const prev = segmentPillMemory.get(key);
+  segmentPillMemory.set(key, activeIndex);
+
+  if (prev !== undefined && prev !== activeIndex && prev < count) {
+    pill.classList.add('is-instant');
+    pill.style.transform = transformFor(prev);
+    group.prepend(pill);
+    requestAnimationFrame(() => {
+      pill.classList.remove('is-instant');
+      pill.style.transform = transformFor(activeIndex);
+    });
+  } else {
+    pill.classList.add('is-instant');
+    pill.style.transform = transformFor(activeIndex);
+    group.prepend(pill);
   }
 }
 

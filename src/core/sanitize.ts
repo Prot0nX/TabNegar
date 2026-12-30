@@ -4,6 +4,7 @@ import {
   VALID_ACCENTS,
   VALID_BG_KINDS,
   VALID_GRADIENTS,
+  VALID_MOTIONS,
   VALID_NUMERALS,
   VALID_THEMES,
   type BackupPayload,
@@ -132,6 +133,9 @@ export function mergeSettings(raw: unknown): Settings {
       ? (raw.numerals as Settings['numerals'])
       : DEFAULT_SETTINGS.numerals,
     quickAccessColumns: clamp(raw.quickAccessColumns as number, 4, 8, DEFAULT_SETTINGS.quickAccessColumns),
+    motion: VALID_MOTIONS.includes(raw.motion as Settings['motion'])
+      ? (raw.motion as Settings['motion'])
+      : DEFAULT_SETTINGS.motion,
     weatherCity: sanitizeCity(raw.weatherCity),
   };
 }

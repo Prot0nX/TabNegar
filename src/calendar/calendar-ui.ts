@@ -20,7 +20,13 @@ import {
   hasUncoveredLunarYear,
   isOfficialHoliday,
 } from './iran-events';
-import { applyInstantMode, clear, el } from '../core/dom';
+import {
+  applyInstantMode,
+  attachSegmentedPill,
+  clear,
+  el,
+  triggerPointerStagger,
+} from '../core/dom';
 import { icon } from '../core/icons';
 import { formatDigits, pad2, toLatinDigits } from '../core/numerals';
 import type { Store } from '../core/store';
@@ -41,6 +47,8 @@ export function mountCalendar(
   let mode: CalendarViewMode = 'jalali';
   let converterOpen = false;
   let converterDirection: 'j2g' | 'g2j' = 'j2g';
+  let lastOpenInstant = false;
+  let copyFeedbackTimer: number | undefined;
 
   const now = new Date();
   const todayG = { gy: now.getFullYear(), gm: now.getMonth() + 1, gd: now.getDate() };
@@ -194,6 +202,8 @@ export function mountCalendar(
       })
     );
 
+    attachSegmentedPill(dirSwitch, 'cal-conv-dir', 2, converterDirection === 'j2g' ? 0 : 1);
+
     const yearInput = el('input', {
       className: 'field-input field-input-ltr',
       type: 'text',
@@ -343,6 +353,8 @@ export function mountCalendar(
         },
       })
     );
+
+    attachSegmentedPill(modeSwitch, 'cal-mode', 2, mode === 'jalali' ? 0 : 1);
 
     const todayBtn = el('button', {
       className: 'btn btn-ghost',
@@ -519,6 +531,17 @@ export function mountCalendar(
             const text = `${faFull} (${selected.gy}-${pad2(selected.gm)}-${pad2(selected.gd)})`;
             try {
               await navigator.clipboard.writeText(text);
+              const checkSvg = icon('check', 15);
+              checkSvg.classList.add('is-icon-morph');
+              copyBtn.classList.add('is-copied');
+              copyBtn.replaceChildren(checkSvg);
+              if (copyFeedbackTimer !== undefined) window.clearTimeout(copyFeedbackTimer);
+              copyFeedbackTimer = window.setTimeout(() => {
+                copyBtn.classList.remove('is-copied');
+                const restore = icon('copy', 15);
+                restore.classList.add('is-icon-morph');
+                copyBtn.replaceChildren(restore);
+              }, 1400);
               showToast('تاریخ کپی شد');
             } catch {
               showToast('کپی تاریخ ممکن نشد', 'error');
@@ -591,12 +614,16 @@ export function mountCalendar(
     triggerBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) {
       renderPopover();
+      triggerPointerStagger(popoverEl, lastOpenInstant);
       const firstControl = popoverEl.querySelector<HTMLElement>('[data-focus-key="cal-prev"]');
       firstControl?.focus();
+    } else {
+      popoverEl.classList.remove('has-stagger');
     }
   });
 
   triggerBtn.addEventListener('click', () => {
+    lastOpenInstant = false;
     applyInstantMode(popoverEl, false);
     popoverEl.togglePopover();
   });
@@ -614,6 +641,7 @@ export function mountCalendar(
 
   return {
     toggle(instant = false) {
+      lastOpenInstant = instant;
       applyInstantMode(popoverEl, instant);
       popoverEl.togglePopover();
     },
