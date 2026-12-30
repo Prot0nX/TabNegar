@@ -87,6 +87,12 @@ export function mountPomodoro(
 ): PomodoroController {
   let tickTimer: number | undefined;
   let completionGuard = false;
+  let chipStructureKey = '';
+  let chipDigitsEl: HTMLElement | null = null;
+  let chipBarEl: HTMLElement | null = null;
+  let popoverStructureKey = '';
+  let popDigitsEl: HTMLElement | null = null;
+  let popBarFillEl: HTMLElement | null = null;
 
   function clearTick(): void {
     if (tickTimer !== undefined) {
@@ -119,27 +125,44 @@ export function mountPomodoro(
 
     if (triggerBtn.hidden) return;
 
+    const nextChipKey = `${pomodoro.running}`;
+    if (chipStructureKey === nextChipKey && pomodoro.running && chipDigitsEl && chipBarEl) {
+      chipDigitsEl.textContent = countdown;
+      chipBarEl.style.transform = `scaleX(${progress.toFixed(4)})`;
+      return;
+    }
+
+    chipStructureKey = nextChipKey;
     clear(triggerBtn);
     triggerBtn.classList.toggle('chip-btn-icon', !pomodoro.running);
     triggerBtn.classList.toggle('is-timer-active', pomodoro.running);
 
     triggerBtn.appendChild(icon('timer', 16));
     if (pomodoro.running) {
-      triggerBtn.appendChild(
-        el('span', { className: 'timer-chip-digits', dir: 'ltr', text: countdown })
-      );
-      const bar = el('span', { className: 'timer-chip-bar', attrs: { 'aria-hidden': 'true' } });
-      bar.style.transform = `scaleX(${progress.toFixed(4)})`;
-      triggerBtn.appendChild(bar);
+      chipDigitsEl = el('span', { className: 'timer-chip-digits', dir: 'ltr', text: countdown });
+      chipBarEl = el('span', { className: 'timer-chip-bar', attrs: { 'aria-hidden': 'true' } });
+      chipBarEl.style.transform = `scaleX(${progress.toFixed(4)})`;
+      triggerBtn.append(chipDigitsEl, chipBarEl);
+    } else {
+      chipDigitsEl = null;
+      chipBarEl = null;
     }
   }
 
-  function renderPopover(): void {
+  function renderPopover(forceRebuild = false): void {
     const { settings, pomodoro } = store.getState();
     const { numerals } = settings;
     const remaining = getEffectiveRemainingMs(pomodoro);
     const countdown = formatCountdown(remaining, numerals);
     const progress = getPomodoroProgress(pomodoro);
+
+    const nextKey = `${pomodoro.mode}|${pomodoro.running}|${pomodoro.muted}|${pomodoro.focusMinutes}|${pomodoro.breakMinutes}|${numerals}`;
+    if (!forceRebuild && popoverStructureKey === nextKey && popDigitsEl && popBarFillEl) {
+      popDigitsEl.textContent = countdown;
+      popBarFillEl.style.transform = `scaleX(${progress.toFixed(4)})`;
+      return;
+    }
+    popoverStructureKey = nextKey;
 
     clear(popoverEl);
 
@@ -206,6 +229,8 @@ export function mountPomodoro(
     const barFill = el('div', { className: 'timer-fill' });
     barFill.style.transform = `scaleX(${progress.toFixed(4)})`;
     barTrack.appendChild(barFill);
+    popDigitsEl = digits;
+    popBarFillEl = barFill;
 
     const startPauseBtn = el(
       'button',
@@ -336,7 +361,7 @@ export function mountPomodoro(
     const open = popoverEl.matches(':popover-open');
     triggerBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
     if (open) {
-      renderPopover();
+      renderPopover(true);
       anchorPopoverToTrigger(popoverEl, triggerBtn, 'end');
       clearInstantAfterFrame(popoverEl);
     }

@@ -10,6 +10,7 @@ import {
   toGregorian,
   toJalali,
 } from '../src/calendar/jalali';
+import { resolveCalendarGridNextIndex } from '../src/calendar/calendar-ui';
 import {
   getIranEvents,
   hasUncoveredLunarYear,
@@ -145,5 +146,21 @@ describe('iran official holidays and events', () => {
     expect(getIranEvents(1409, 11, 22).some((e) => e.holiday)).toBe(true);
     expect(isOfficialHoliday(1409, 5, 10, 6)).toBe(true); // Friday
     expect(isOfficialHoliday(1409, 5, 10, 2)).toBe(false);
+  });
+
+  it('computes RTL/LTR arrow-key navigation across the 42-cell calendar grid', () => {
+    // RTL (Jalali): ArrowLeft goes to next day (+1), ArrowRight goes to previous day (-1)
+    expect(resolveCalendarGridNextIndex(10, 'ArrowLeft', true)).toBe(11);
+    expect(resolveCalendarGridNextIndex(10, 'ArrowRight', true)).toBe(9);
+    expect(resolveCalendarGridNextIndex(10, 'ArrowDown', true)).toBe(17);
+    expect(resolveCalendarGridNextIndex(10, 'ArrowUp', true)).toBe(3);
+    expect(resolveCalendarGridNextIndex(10, 'Home', true)).toBe(7); // start of week row
+    expect(resolveCalendarGridNextIndex(10, 'End', true)).toBe(13); // end of week row
+    expect(resolveCalendarGridNextIndex(0, 'ArrowUp', true)).toBe(0); // clamped
+    expect(resolveCalendarGridNextIndex(41, 'ArrowDown', true)).toBe(41); // clamped
+    // LTR (Gregorian): ArrowRight goes +1, ArrowLeft goes -1
+    expect(resolveCalendarGridNextIndex(10, 'ArrowRight', false)).toBe(11);
+    expect(resolveCalendarGridNextIndex(10, 'ArrowLeft', false)).toBe(9);
+    expect(resolveCalendarGridNextIndex(10, 'Escape', true)).toBeNull();
   });
 });

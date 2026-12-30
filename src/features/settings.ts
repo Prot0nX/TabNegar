@@ -1,6 +1,7 @@
 import {
   applyInstantMode,
   attachSegmentedPill,
+  bindTablistKeyboard,
   clear,
   clearInstantAfterFrame,
   el,
@@ -46,9 +47,9 @@ const ACCENT_OPTIONS: Array<{ id: AccentId; label: string; color: string }> = [
 
 const SKIN_OPTIONS: Array<{ id: SurfaceSkin; label: string; sub: string }> = [
   { id: 'classic', label: 'کلاسیک', sub: 'مات و متعادل' },
-  { id: 'frosted', label: 'شیشه‌ای مات', sub: 'Frosted Glass' },
-  { id: 'liquid', label: 'شیشه مایع', sub: 'Liquid Glass' },
-  { id: 'flat', label: 'تخت مینیمال', sub: 'بدون سایه' },
+  { id: 'frosted', label: 'شیشه‌ای مات', sub: 'شیشه‌ای مات و نرم' },
+  { id: 'liquid', label: 'شیشه مایع', sub: 'شفاف با لبه براق' },
+  { id: 'flat', label: 'تخت مینیمال', sub: 'ساده و بدون سایه' },
 ];
 
 const PALETTE_OPTIONS: Array<{
@@ -108,12 +109,21 @@ function makeSwitchRow(
     attrs: { 'aria-checked': checked ? 'true' : 'false', 'aria-label': label },
     on: {
       click: () => {
-        onToggle(!checked);
+        const isChecked = sw.getAttribute('aria-checked') === 'true';
+        onToggle(!isChecked);
       },
     },
   });
   return el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: label }), sw);
 }
+
+type SettingsTab = 'appearance' | 'layout' | 'data';
+
+const SETTINGS_TABS: Array<{ id: SettingsTab; label: string }> = [
+  { id: 'appearance', label: 'ظاهر' },
+  { id: 'layout', label: 'چیدمان و ویجت‌ها' },
+  { id: 'data', label: 'داده و میانبرها' },
+];
 
 export function mountSettingsDrawer(
   dialog: HTMLDialogElement,
@@ -124,6 +134,9 @@ export function mountSettingsDrawer(
 ): SettingsController {
   enableDialogBackdropFallback(dialog);
 
+  let activeTab: SettingsTab = 'appearance';
+  let previewDisclosureOpen = false;
+  let renderedStructureKey = '';
   let citySearchResults: CityLocation[] = [];
   let citySuggestedFromTypo = false;
   let citySearching = false;
@@ -145,6 +158,38 @@ export function mountSettingsDrawer(
     icon('x', 18)
   );
 
+  const tabBtns = SETTINGS_TABS.map((t) =>
+    el('button', {
+      className: 'segmented-btn',
+      type: 'button',
+      role: 'tab',
+      text: t.label,
+      dataset: { settingsTab: t.id },
+      attrs: { 'aria-selected': activeTab === t.id ? 'true' : 'false' },
+      on: {
+        click: () => {
+          if (activeTab === t.id) return;
+          activeTab = t.id;
+          render(true);
+        },
+      },
+    })
+  );
+
+  const tabsSeg = el(
+    'div',
+    { className: 'segmented', role: 'tablist', attrs: { 'aria-label': 'بخش‌های تنظیمات' } },
+    ...tabBtns
+  );
+  bindTablistKeyboard(tabsSeg, (idx) => {
+    const next = SETTINGS_TABS[idx];
+    if (!next || next.id === activeTab) return;
+    activeTab = next.id;
+    render(true);
+  });
+
+  const tabsBar = el('div', { className: 'drawer-tabs' }, tabsSeg);
+
   dialog.append(
     el(
       'div',
@@ -152,10 +197,96 @@ export function mountSettingsDrawer(
       el('h2', { className: 'drawer-title', text: 'تنظیمات و شخصی‌سازی' }),
       closeBtn
     ),
+    tabsBar,
     body
   );
 
-  function render(): void {
+  function syncTabBar(): void {
+    const idx = Math.max(0, SETTINGS_TABS.findIndex((t) => t.id === activeTab));
+    tabBtns.forEach((btn, i) => {
+      btn.setAttribute('aria-selected', i === idx ? 'true' : 'false');
+    });
+    tabsSeg.querySelector('.segmented-pill')?.remove();
+    attachSegmentedPill(tabsSeg, 'settings-main-tabs', SETTINGS_TABS.length, idx);
+  }
+
+  function computeStructureKey(): string {
+    const { settings, wallpaper } = store.getState();
+    return [
+      activeTab,
+      settings.background.kind,
+      Boolean(wallpaper),
+      settings.motion,
+      settings.quickAccessSpaces.map((s) => `${s.id}:${s.name}`).join(','),
+      settings.numerals,
+      confirmResetMode,
+      citySearchResults.length,
+      citySearching,
+      cityError,
+      settings.weatherCity.name,
+      settings.weatherCity.region ?? '',
+    ].join('|');
+  }
+
+  function syncInPlace(): void {
+    const { settings } = store.getState();
+    const setPressed = (prefix: string, activeVal: string) => {
+      body.querySelectorAll<HTMLElement>(`[data-setting-key^="${prefix}"]`).forEach((btn) => {
+        btn.setAttribute(
+          'aria-pressed',
+          btn.dataset.settingKey === `${prefix}${activeVal}` ? 'true' : 'false'
+        );
+      });
+    };
+    const setSwitch = (key: string, val: boolean) => {
+      const sw = body.querySelector<HTMLElement>(`[data-setting-key="${key}"]`);
+      if (sw) sw.setAttribute('aria-checked', val ? 'true' : 'false');
+    };
+
+    setPressed('theme-', settings.theme);
+    setPressed('skin-', settings.skin);
+    setPressed('palette-', settings.palette);
+    setPressed('accent-', settings.accent);
+    setPressed('grad-', settings.background.gradient);
+    setPressed('clock-', settings.clock24h ? '24' : '12');
+
+    const themeSeg = body.querySelector<HTMLElement>('[data-seg="settings-theme"]');
+    if (themeSeg) {
+      const idx = ['system', 'light', 'dark'].indexOf(settings.theme);
+      themeSeg.querySelector('.segmented-pill')?.remove();
+      attachSegmentedPill(themeSeg, 'settings-theme', 3, Math.max(0, idx));
+    }
+    const clockSeg = body.querySelector<HTMLElement>('[data-seg="settings-clock"]');
+    if (clockSeg) {
+      clockSeg.querySelector('.segmented-pill')?.remove();
+      attachSegmentedPill(clockSeg, 'settings-clock', 2, settings.clock24h ? 0 : 1);
+    }
+
+    setSwitch('sw-clock', settings.visibility.clock);
+    setSwitch('sw-greeting', settings.visibility.greeting);
+    setSwitch('sw-search', settings.visibility.search);
+    setSwitch('sw-qa', settings.visibility.quickAccess);
+    setSwitch('sw-weather', settings.visibility.weather);
+    setSwitch('sw-timer', settings.visibility.timer);
+    setSwitch('sw-seconds', settings.showSeconds);
+
+    const colsInput = body.querySelector<HTMLInputElement>('[data-setting-key="slider-cols"]');
+    if (colsInput) colsInput.value = String(settings.quickAccessColumns);
+    const colsText = body.querySelector<HTMLElement>('[data-role="cols-val"]');
+    if (colsText) {
+      colsText.textContent = `${formatDigits(settings.quickAccessColumns, settings.numerals)} ستون`;
+    }
+  }
+
+  function render(force = false): void {
+    const nextStructure = computeStructureKey();
+    syncTabBar();
+    if (!force && renderedStructureKey === nextStructure && body.childElementCount > 0) {
+      syncInPlace();
+      return;
+    }
+    renderedStructureKey = nextStructure;
+
     const { settings, wallpaper } = store.getState();
     const { numerals } = settings;
     const activeEl = dialog.contains(document.activeElement)
@@ -173,6 +304,7 @@ export function mountSettingsDrawer(
         : null;
 
     clear(body);
+    cityInputRef = null;
 
     // 1. Appearance section
     const themeOptions: Array<{ id: ThemeMode; label: string }> = [
@@ -182,7 +314,12 @@ export function mountSettingsDrawer(
     ];
     const themeSeg = el(
       'div',
-      { className: 'segmented', role: 'group', attrs: { 'aria-label': 'انتخاب تم' } },
+      {
+        className: 'segmented',
+        role: 'group',
+        dataset: { seg: 'settings-theme' },
+        attrs: { 'aria-label': 'انتخاب تم' },
+      },
       ...themeOptions.map((opt) =>
         el('button', {
           className: 'segmented-btn',
@@ -358,7 +495,7 @@ export function mountSettingsDrawer(
               on: {
                 click: () => {
                   atmosphere.setPreview(opt.id === 'auto' ? null : opt.id);
-                  render();
+                  render(true);
                 },
               },
             },
@@ -368,19 +505,26 @@ export function mountSettingsDrawer(
         })
       );
 
-      appearanceSection.appendChild(
-        el(
-          'div',
-          { className: 'setting-row-col' },
-          el('span', {
-            className: 'field-label',
-            text: hasPhoto
-              ? 'پیش‌نمایش اتمسفر هوا (روی تصویر پس‌زمینه خودکار خاموش است)'
-              : 'پیش‌نمایش موقت اتمسفر و آیکون هوا',
-          }),
-          previewGrid
-        )
+      const previewDetails = el(
+        'details',
+        {
+          className: 'settings-disclosure',
+          attrs: previewDisclosureOpen ? { open: true } : undefined,
+          on: {
+            toggle: () => {
+              previewDisclosureOpen = previewDetails.open;
+            },
+          },
+        },
+        el('summary', {
+          className: 'settings-disclosure-summary',
+          text: hasPhoto
+            ? 'پیش‌نمایش اتمسفر هوا (روی تصویر خاموش است)'
+            : 'پیش‌نمایش موقت اتمسفر و آیکون هوا',
+        }),
+        previewGrid
       );
+      appearanceSection.appendChild(previewDetails);
     }
 
     if (settings.background.kind === 'gradient') {
@@ -392,6 +536,7 @@ export function mountSettingsDrawer(
             className: 'gradient-btn',
             type: 'button',
             text: g.label,
+            dataset: { settingKey: `grad-${g.id}` },
             attrs: { 'aria-pressed': settings.background.gradient === g.id ? 'true' : 'false' },
             on: {
               click: () =>
@@ -547,6 +692,7 @@ export function mountSettingsDrawer(
 
     const colsVal = el('span', {
       className: 'chip-meta',
+      dataset: { role: 'cols-val' },
       text: `${formatDigits(settings.quickAccessColumns, numerals)} ستون`,
     });
     const colsSlider = el('input', {
@@ -570,7 +716,12 @@ export function mountSettingsDrawer(
 
     const clockFormatSeg = el(
       'div',
-      { className: 'segmented', role: 'group', attrs: { 'aria-label': 'فرمت ساعت' } },
+      {
+        className: 'segmented',
+        role: 'group',
+        dataset: { seg: 'settings-clock' },
+        attrs: { 'aria-label': 'فرمت ساعت' },
+      },
       el('button', {
         className: 'segmented-btn',
         type: 'button',
@@ -642,7 +793,13 @@ export function mountSettingsDrawer(
         'div',
         { className: 'setting-row-col' },
         el('div', { className: 'setting-row' }, el('span', { className: 'setting-label', text: 'ستون‌های دسترسی سریع' }), colsVal),
-        colsSlider
+        el(
+          'div',
+          { className: 'slider-bounds' },
+          el('span', { className: 'chip-meta', text: formatDigits(4, numerals) }),
+          colsSlider,
+          el('span', { className: 'chip-meta', text: formatDigits(12, numerals) })
+        )
       ),
       el(
         'div',
@@ -751,7 +908,7 @@ export function mountSettingsDrawer(
       id: 'settings-city-search',
       className: 'field-input',
       type: 'search',
-      placeholder: 'نام شهر را جستجو کنید (مثلاً شیراز، Tehran)…',
+      placeholder: 'نام شهر (مثلاً شیراز، تهران)…',
       value: cityQueryText,
       attrs: { 'aria-label': 'جستجوی شهر برای آب‌وهوا' },
       on: {
@@ -879,7 +1036,10 @@ export function mountSettingsDrawer(
           const file = importInput.files?.[0];
           if (!file) return;
           if (file.size > 2 * 1024 * 1024) {
-            showToast('حجم فایل پشتیبان نباید بیش از ۲ مگابایت باشد.', 'error');
+            showToast(
+              `حجم فایل پشتیبان نباید بیش از ${formatDigits(2, numerals)} مگابایت باشد.`,
+              'error'
+            );
             importInput.value = '';
             return;
           }
@@ -948,7 +1108,7 @@ export function mountSettingsDrawer(
       confirmResetMode === 'appearance'
         ? el(
             'div',
-            { className: 'setting-row' },
+            { className: 'setting-row-col' },
             el('span', { className: 'field-error', text: 'تنظیمات ظاهر و پس‌زمینه ریست شود؟' }),
             el(
               'div',
@@ -960,14 +1120,14 @@ export function mountSettingsDrawer(
                 on: {
                   click: () => {
                     confirmResetMode = 'none';
-                    render();
+                    render(true);
                   },
                 },
               }),
               el('button', {
                 className: 'btn btn-danger',
                 type: 'button',
-                text: 'تأیید',
+                text: 'تأیید بازنشانی',
                 on: {
                   click: async () => {
                     confirmResetMode = 'none';
@@ -981,7 +1141,7 @@ export function mountSettingsDrawer(
           )
         : el(
             'div',
-            { className: 'setting-row' },
+            { className: 'setting-row-col' },
             el('span', { className: 'setting-label', text: 'حفظ دسترسی سریع، کارها و یادداشت' }),
             el('button', {
               className: 'btn',
@@ -990,7 +1150,7 @@ export function mountSettingsDrawer(
               on: {
                 click: () => {
                   confirmResetMode = 'appearance';
-                  render();
+                  render(true);
                 },
               },
             })
@@ -1000,7 +1160,7 @@ export function mountSettingsDrawer(
       confirmResetMode === 'all'
         ? el(
             'div',
-            { className: 'setting-row' },
+            { className: 'setting-row-col' },
             el('span', { className: 'field-error', text: 'همه سایت‌ها، کارها و یادداشت پاک شود؟' }),
             el(
               'div',
@@ -1012,7 +1172,7 @@ export function mountSettingsDrawer(
                 on: {
                   click: () => {
                     confirmResetMode = 'none';
-                    render();
+                    render(true);
                   },
                 },
               }),
@@ -1033,7 +1193,7 @@ export function mountSettingsDrawer(
           )
         : el(
             'div',
-            { className: 'setting-row' },
+            { className: 'setting-row-col' },
             el('span', { className: 'setting-label', text: 'بازگشت کامل به روز اول' }),
             el('button', {
               className: 'btn btn-danger',
@@ -1042,7 +1202,7 @@ export function mountSettingsDrawer(
               on: {
                 click: () => {
                   confirmResetMode = 'all';
-                  render();
+                  render(true);
                 },
               },
             })
@@ -1058,15 +1218,15 @@ export function mountSettingsDrawer(
     );
 
     // 5. Keyboard Shortcuts reference
-    const shortcuts: Array<[string, string]> = [
-      ['جستجو و ماشین‌حساب', '/ یا Ctrl+K'],
-      ['تقویم دوگانه', 'C'],
-      ['بوکمارک‌ها', 'B'],
-      ['کارها و یادداشت', 'N'],
-      ['تایمر تمرکز', 'T'],
-      ['حالت تمرکز (Zen)', 'Z'],
-      ['تنظیمات', ','],
-      ['بستن پنل', 'Esc'],
+    const shortcuts: Array<[string, string[]]> = [
+      ['جستجو و ماشین‌حساب', ['/', 'Ctrl+K']],
+      ['تقویم دوگانه', ['C']],
+      ['بوکمارک‌ها', ['B']],
+      ['کارها و یادداشت', ['N']],
+      ['تایمر تمرکز', ['T']],
+      ['حالت تمرکز (Zen)', ['Z']],
+      ['تنظیمات', [',']],
+      ['بستن پنل', ['Esc']],
     ];
 
     const shortcutSection = el(
@@ -1076,18 +1236,28 @@ export function mountSettingsDrawer(
       el(
         'div',
         { className: 'shortcut-grid' },
-        ...shortcuts.map(([label, key]) =>
+        ...shortcuts.map(([label, keys]) =>
           el(
             'div',
             { className: 'shortcut-row' },
             el('span', { text: label }),
-            el('kbd', { className: 'kbd-hint', text: key })
+            el(
+              'span',
+              { className: 'shortcut-keys' },
+              ...keys.map((k) => el('kbd', { className: 'kbd-hint', text: k }))
+            )
           )
         )
       )
     );
 
-    body.append(appearanceSection, displaySection, weatherSection, dataSection, shortcutSection);
+    if (activeTab === 'appearance') {
+      body.append(appearanceSection);
+    } else if (activeTab === 'layout') {
+      body.append(displaySection, weatherSection);
+    } else {
+      body.append(dataSection, shortcutSection);
+    }
 
     if (activeId === 'settings-user-name' || activeId === 'settings-city-search') {
       const restored = document.getElementById(activeId) as HTMLInputElement | null;
@@ -1104,12 +1274,17 @@ export function mountSettingsDrawer(
 
   function open(instant = false, focusSection?: 'city'): void {
     confirmResetMode = 'none';
+    if (focusSection === 'city') {
+      activeTab = 'layout';
+    }
     applyInstantMode(dialog, instant);
     if (!dialog.open) {
       dialog.showModal();
       triggerBtn.setAttribute('aria-expanded', 'true');
-      render();
+      render(true);
       clearInstantAfterFrame(dialog);
+    } else if (focusSection === 'city') {
+      render(true);
     }
     if (focusSection === 'city') {
       cityInputRef?.focus();

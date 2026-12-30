@@ -2,12 +2,14 @@ import { getFaviconUrl } from '../core/chrome';
 import {
   applyInstantMode,
   attachSegmentedPill,
+  bindTablistKeyboard,
   clear,
   el,
   enableDialogBackdropFallback,
   monogramFor,
 } from '../core/dom';
 import { icon } from '../core/icons';
+import { formatDigits } from '../core/numerals';
 import { MAX_QUICK_ACCESS, sanitizeUrl } from '../core/sanitize';
 import type { Store } from '../core/store';
 import { showToast } from '../core/toast';
@@ -199,10 +201,20 @@ export function mountQuickAccess(
 
   deleteBtn.addEventListener('click', async () => {
     if (!editingId) return;
-    const next = store.getState().quickAccess.filter((x) => x.id !== editingId);
+    const previous = store.getState().quickAccess;
+    const next = previous.filter((x) => x.id !== editingId);
     modal.close();
     const ok = await store.setQuickAccess(next);
-    if (ok) showToast('از دسترسی سریع حذف شد');
+    if (ok) {
+      showToast('از دسترسی سریع حذف شد', 'default', {
+        action: {
+          label: 'بازگردانی',
+          onClick: () => {
+            void store.setQuickAccess(previous);
+          },
+        },
+      });
+    }
   });
 
   form.addEventListener('submit', async (ev) => {
@@ -236,7 +248,9 @@ export function mountQuickAccess(
       if (ok) showToast('تغییرات ذخیره شد');
     } else {
       if (current.length >= MAX_QUICK_ACCESS) {
-        showFormError(`حداکثر ${MAX_QUICK_ACCESS} سایت در دسترسی سریع قابل نگهداری است.`);
+        showFormError(
+          `حداکثر ${formatDigits(MAX_QUICK_ACCESS, settings.numerals)} سایت در دسترسی سریع قابل نگهداری است.`
+        );
         return;
       }
       const next: QuickAccessItem[] = [
@@ -289,6 +303,10 @@ export function mountQuickAccess(
         spaces.length,
         Math.max(0, spaces.findIndex((s) => s.id === activeSpaceId))
       );
+      bindTablistKeyboard(seg, (idx) => {
+        const target = spaces[idx];
+        if (target) void store.updateSettings({ activeSpaceId: target.id });
+      });
       spacesBar.appendChild(seg);
     } else {
       spacesBar.hidden = true;

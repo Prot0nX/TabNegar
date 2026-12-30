@@ -92,10 +92,15 @@ export function filterLocalMatches(
   return matches;
 }
 
+export function resolveDefaultSearchActiveIndex(hasCalc: boolean): number {
+  return hasCalc ? 0 : -1;
+}
+
 interface DropdownEntry {
   id: string;
   title: string;
   subtitle: string;
+  subtitleLtr?: boolean;
   tag: string;
   kind: 'calc' | 'quickAccess' | 'bookmark' | 'url' | 'web';
   url?: string;
@@ -115,7 +120,7 @@ export function mountSearch(
   const input = el('input', {
     className: 'search-input',
     type: 'search',
-    placeholder: 'جستجو در وب، بوکمارک‌ها و دسترسی سریع…',
+    placeholder: 'جستجو در وب، بوکمارک و ماشین‌حساب…',
     attrs: {
       role: 'combobox',
       'aria-autocomplete': 'list',
@@ -249,9 +254,10 @@ export function mountSearch(
     if (calc) {
       entries.push({
         id: 'opt-instant-calc',
-        title: `= ${calc.displayValue}`,
+        title: calc.displayValue,
         subtitle: calc.expression,
-        tag: calc.kind === 'unit' ? 'تبدیل · کپی' : 'محاسبه · کپی',
+        subtitleLtr: calc.kind === 'math',
+        tag: calc.kind === 'unit' ? 'تبدیل · کپی (Enter)' : 'محاسبه · کپی (Enter)',
         kind: 'calc',
         copyText: calc.rawValue,
       });
@@ -262,6 +268,7 @@ export function mountSearch(
         id: `opt-${m.id}`,
         title: m.title,
         subtitle: m.subtitle,
+        subtitleLtr: m.source === 'quickAccess' || /^[a-z0-9.-]+$/i.test(m.subtitle),
         tag: m.source === 'quickAccess' ? 'دسترسی سریع' : 'بوکمارک',
         kind: m.source,
         url: m.url,
@@ -274,6 +281,7 @@ export function mountSearch(
         id: 'opt-direct-url',
         title: `باز کردن نشانی ${q}`,
         subtitle: urlTarget,
+        subtitleLtr: true,
         tag: 'نشانی مستقیم',
         kind: 'url',
         url: urlTarget,
@@ -284,11 +292,15 @@ export function mountSearch(
       id: 'opt-web-search',
       title: `جستجو در وب برای «${q}»`,
       subtitle: 'موتور جستجوی پیش‌فرض مرورگر',
+      subtitleLtr: false,
       tag: 'وب',
       kind: 'web',
       query: q,
     });
 
+    if (activeIndex < 0) {
+      activeIndex = resolveDefaultSearchActiveIndex(Boolean(calc));
+    }
     if (activeIndex >= entries.length) activeIndex = -1;
 
     clear(dropdown);
@@ -314,8 +326,16 @@ export function mountSearch(
         el(
           'span',
           { className: 'search-option-body' },
-          el('span', { className: 'search-option-title', text: entry.title }),
-          el('span', { className: 'search-option-sub', text: entry.subtitle })
+          el('span', {
+            className: 'search-option-title',
+            dir: entry.kind === 'calc' ? 'auto' : undefined,
+            text: entry.title,
+          }),
+          el('span', {
+            className: entry.subtitleLtr ? 'search-option-sub is-ltr' : 'search-option-sub',
+            dir: entry.subtitleLtr ? 'ltr' : 'auto',
+            text: entry.subtitle,
+          })
         ),
         el('span', { className: 'search-option-tag', text: entry.tag })
       );
@@ -324,6 +344,12 @@ export function mountSearch(
 
     dropdown.hidden = false;
     input.setAttribute('aria-expanded', 'true');
+    const active = activeIndex >= 0 ? entries[activeIndex] : undefined;
+    if (active) {
+      input.setAttribute('aria-activedescendant', active.id);
+    } else {
+      input.removeAttribute('aria-activedescendant');
+    }
   }
 
   function updateActiveHighlight(): void {

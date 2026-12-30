@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { resolveTablistNextIndex } from '../src/core/dom';
 import { getPersianGreeting } from '../src/features/clock';
-import { filterLocalMatches } from '../src/features/search';
+import { filterLocalMatches, resolveDefaultSearchActiveIndex } from '../src/features/search';
 import type { FlatBookmark } from '../src/core/chrome';
 import type { QuickAccessItem } from '../src/core/types';
 
@@ -48,5 +49,23 @@ describe('unified search local matching', () => {
       folderPath: 'تست',
     }));
     expect(filterLocalMatches('تست', [], manyBookmarks, 5)).toHaveLength(5);
+  });
+
+  it('auto-selects instant calculator row so Enter copies immediately', () => {
+    expect(resolveDefaultSearchActiveIndex(true)).toBe(0);
+    expect(resolveDefaultSearchActiveIndex(false)).toBe(-1);
+  });
+
+  it('resolves RTL and LTR tablist keyboard arrow navigation cleanly', () => {
+    // RTL: ArrowLeft advances forward (0 -> 1 -> 2 -> 0), ArrowRight steps back
+    expect(resolveTablistNextIndex(0, 3, 'ArrowLeft', true)).toBe(1);
+    expect(resolveTablistNextIndex(2, 3, 'ArrowLeft', true)).toBe(0);
+    expect(resolveTablistNextIndex(0, 3, 'ArrowRight', true)).toBe(2);
+    expect(resolveTablistNextIndex(1, 3, 'Home', true)).toBe(0);
+    expect(resolveTablistNextIndex(0, 3, 'End', true)).toBe(2);
+    expect(resolveTablistNextIndex(1, 3, 'Enter', true)).toBeNull();
+    // LTR flips horizontal arrows
+    expect(resolveTablistNextIndex(0, 3, 'ArrowRight', false)).toBe(1);
+    expect(resolveTablistNextIndex(0, 3, 'ArrowLeft', false)).toBe(2);
   });
 });

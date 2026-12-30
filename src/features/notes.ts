@@ -1,6 +1,7 @@
 import {
   applyInstantMode,
   attachSegmentedPill,
+  bindTablistKeyboard,
   clear,
   clearInstantAfterFrame,
   el,
@@ -59,6 +60,7 @@ export function mountNotesDrawer(
     attrs: { 'aria-selected': 'true' },
     on: {
       click: () => {
+        flushPendingNotes();
         activeTab = 'todos';
         renderBody();
       },
@@ -85,6 +87,15 @@ export function mountNotesDrawer(
     todosTabBtn,
     notesTabBtn
   );
+  bindTablistKeyboard(tabList, (idx) => {
+    if (idx === 0) {
+      flushPendingNotes();
+      activeTab = 'todos';
+    } else {
+      activeTab = 'notes';
+    }
+    renderBody();
+  });
 
   const closeBtn = el(
     'button',
@@ -222,8 +233,19 @@ export function mountNotesDrawer(
           attrs: { 'aria-label': `حذف «${item.text}»` },
           on: {
             click: async () => {
-              const next = store.getState().todos.filter((t) => t.id !== item.id);
-              await store.setTodos(next);
+              const previous = store.getState().todos;
+              const next = previous.filter((t) => t.id !== item.id);
+              const ok = await store.setTodos(next);
+              if (ok) {
+                showToast('کار حذف شد', 'default', {
+                  action: {
+                    label: 'بازگردانی',
+                    onClick: () => {
+                      void store.setTodos(previous);
+                    },
+                  },
+                });
+              }
             },
           },
         },
@@ -257,8 +279,19 @@ export function mountNotesDrawer(
             text: `پاک‌سازی انجام‌شده‌ها (${formatDigits(completed, numerals)})`,
             on: {
               click: async () => {
-                const next = store.getState().todos.filter((t) => !t.done);
-                await store.setTodos(next);
+                const previous = store.getState().todos;
+                const next = previous.filter((t) => !t.done);
+                const ok = await store.setTodos(next);
+                if (ok) {
+                  showToast('کارهای انجام‌شده پاک شد', 'default', {
+                    action: {
+                      label: 'بازگردانی',
+                      onClick: () => {
+                        void store.setTodos(previous);
+                      },
+                    },
+                  });
+                }
               },
             },
           })
@@ -369,6 +402,7 @@ export function mountNotesDrawer(
   }
 
   dialog.addEventListener('close', () => {
+    flushPendingNotes();
     triggerBtn.setAttribute('aria-expanded', 'false');
   });
 

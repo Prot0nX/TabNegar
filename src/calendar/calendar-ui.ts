@@ -40,6 +40,31 @@ function jalaliKey(jy: number, jm: number, jd: number): string {
   return `${jy}-${pad2(jm)}-${pad2(jd)}`;
 }
 
+export function resolveCalendarGridNextIndex(
+  currentIndex: number,
+  key: string,
+  isRtl: boolean,
+  totalCells = 42
+): number | null {
+  if (currentIndex < 0 || currentIndex >= totalCells) return null;
+  const rowStart = Math.floor(currentIndex / 7) * 7;
+  if (key === 'Home') return rowStart;
+  if (key === 'End') return Math.min(totalCells - 1, rowStart + 6);
+  if (key === 'ArrowUp') return Math.max(0, currentIndex - 7);
+  if (key === 'ArrowDown') return Math.min(totalCells - 1, currentIndex + 7);
+  if (key === 'ArrowLeft') {
+    return isRtl
+      ? Math.min(totalCells - 1, currentIndex + 1)
+      : Math.max(0, currentIndex - 1);
+  }
+  if (key === 'ArrowRight') {
+    return isRtl
+      ? Math.max(0, currentIndex - 1)
+      : Math.min(totalCells - 1, currentIndex + 1);
+  }
+  return null;
+}
+
 export interface CalendarController {
   toggle(instant?: boolean): void;
   close(instant?: boolean): void;
@@ -488,7 +513,8 @@ export function mountCalendar(
       else personalByDay.set(ev.dateKey, [ev]);
     }
 
-    for (const cell of cells) {
+    for (let cellIndex = 0; cellIndex < cells.length; cellIndex++) {
+      const cell = cells[cellIndex]!;
       const isToday = cell.jy === t.jy && cell.jm === t.jm && cell.jd === t.jd;
       const isSelected = cell.jy === selected.jy && cell.jm === selected.jm && cell.jd === selected.jd;
       const events = getIranEvents(cell.jy, cell.jm, cell.jd);
@@ -521,9 +547,15 @@ export function mountCalendar(
         {
           className: classes.join(' '),
           type: 'button',
-          dataset: { focusKey: `day-${cell.jy}-${cell.jm}-${cell.jd}` },
+          dataset: {
+            focusKey: `day-${cell.jy}-${cell.jm}-${cell.jd}`,
+            cellIndex: String(cellIndex),
+          },
           attrs: {
-            'aria-label': `${PERSIAN_WEEKDAYS_LONG[cell.weekdayIndex]} ${cell.jd} ${PERSIAN_MONTHS[cell.jm - 1]} ${cell.jy}`,
+            'aria-label': formatDigits(
+              `${PERSIAN_WEEKDAYS_LONG[cell.weekdayIndex]} ${cell.jd} ${PERSIAN_MONTHS[cell.jm - 1]} ${cell.jy}`,
+              numerals
+            ),
             'aria-pressed': isSelected ? 'true' : 'false',
           },
           on: {
@@ -542,6 +574,20 @@ export function mountCalendar(
                 viewG = { gy: cell.gy, gm: cell.gm };
               }
               renderPopover(`day-${cell.jy}-${cell.jm}-${cell.jd}`);
+            },
+            keydown: (ev) => {
+              const nextIndex = resolveCalendarGridNextIndex(
+                cellIndex,
+                ev.key,
+                mode === 'jalali',
+                cells.length
+              );
+              if (nextIndex === null) return;
+              ev.preventDefault();
+              const nextBtn = grid.querySelector<HTMLButtonElement>(
+                `[data-cell-index="${nextIndex}"]`
+              );
+              nextBtn?.focus();
             },
           },
         },
@@ -649,8 +695,19 @@ export function mountCalendar(
                 attrs: { 'aria-label': `حذف یادآور «${pev.title}»` },
                 on: {
                   click: async () => {
-                    const next = store.getState().calendarEvents.filter((x) => x.id !== pev.id);
-                    await store.setCalendarEvents(next);
+                    const previous = store.getState().calendarEvents;
+                    const next = previous.filter((x) => x.id !== pev.id);
+                    const ok = await store.setCalendarEvents(next);
+                    if (ok) {
+                      showToast('یادآور حذف شد', 'default', {
+                        action: {
+                          label: 'بازگردانی',
+                          onClick: () => {
+                            void store.setCalendarEvents(previous);
+                          },
+                        },
+                      });
+                    }
                   },
                 },
               },
@@ -665,7 +722,7 @@ export function mountCalendar(
     const reminderInput = el('input', {
       className: 'field-input cal-reminder-input',
       type: 'text',
-      placeholder: 'افزودن یادآور شخصی برای این روز…',
+      placeholder: 'یادآور جدید برای این روز…',
       dataset: { focusKey: 'cal-reminder-input' },
       attrs: { maxlength: MAX_CALENDAR_EVENT_LENGTH, 'aria-label': 'یادآور شخصی برای روز انتخاب‌شده' },
     });

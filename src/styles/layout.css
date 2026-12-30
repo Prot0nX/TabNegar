@@ -62,7 +62,7 @@
 
 /* Smart expansion when Quick Access is set to 9-12 columns (search stays 560px) */
 :root[data-qa-wide='true'] .stage {
-  max-inline-size: min(1140px, 94vw);
+  max-inline-size: min(1040px, 94vw);
 }
 
 /* Adaptive high-contrast mode when user uploads a wallpaper photo */

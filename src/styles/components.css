@@ -164,6 +164,12 @@
   outline: none;
 }
 
+.search-input::-webkit-search-cancel-button,
+.field-input[type='search']::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .search-clear {
   display: inline-flex;
   align-items: center;
@@ -190,6 +196,7 @@
   font-size: var(--text-xs);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   direction: ltr;
+  white-space: nowrap;
 }
 
 .search-dropdown {
@@ -267,6 +274,9 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.search-option-sub.is-ltr {
   direction: ltr;
   text-align: end;
 }
@@ -312,7 +322,7 @@
 
 /* Instant Spotlight Calculator Row */
 .search-option.is-calc-option {
-  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
   margin-block-end: 4px;
 }
 
@@ -320,8 +330,6 @@
   font-size: 1.0625rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  direction: ltr;
-  text-align: end;
 }
 
 /* Active Pomodoro Chip & Zen Pill */
@@ -620,6 +628,47 @@
 
 :root[data-qa-wide='true'] .qa-label {
   font-size: 0.72rem;
+  line-height: 1.3;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .qa-edit-btn {
+    opacity: 0.85;
+    inline-size: 28px;
+    block-size: 28px;
+  }
+
+  .qa-edit-btn::before {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+}
+
+@media (pointer: coarse), (max-width: 640px) {
+  .chip-btn {
+    min-block-size: 44px;
+  }
+
+  .chip-btn-icon {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+
+  .btn-icon {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+
+  .switch::before {
+    content: '';
+    position: absolute;
+    inset: -10px -2px;
+  }
 }
 
 @media (max-width: 1080px) {

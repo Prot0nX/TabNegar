@@ -126,6 +126,47 @@ export function clearInstantAfterFrame(target: HTMLElement): void {
   });
 }
 
+export function resolveTablistNextIndex(
+  currentIndex: number,
+  count: number,
+  key: string,
+  isRtl = true
+): number | null {
+  if (count <= 0) return null;
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  if (key === 'ArrowLeft') {
+    return isRtl
+      ? (currentIndex + 1) % count
+      : (currentIndex - 1 + count) % count;
+  }
+  if (key === 'ArrowRight') {
+    return isRtl
+      ? (currentIndex - 1 + count) % count
+      : (currentIndex + 1) % count;
+  }
+  return null;
+}
+
+export function bindTablistKeyboard(
+  tablist: HTMLElement,
+  onActivate: (index: number) => void
+): void {
+  tablist.addEventListener('keydown', (ev) => {
+    const tabs = Array.from(tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    if (tabs.length < 2) return;
+    const currentIdx = tabs.findIndex((t) => t === document.activeElement);
+    if (currentIdx === -1) return;
+    const isRtl = getComputedStyle(tablist).direction !== 'ltr';
+    const nextIdx = resolveTablistNextIndex(currentIdx, tabs.length, ev.key, isRtl);
+    if (nextIdx === null || nextIdx === currentIdx) return;
+    ev.preventDefault();
+    onActivate(nextIdx);
+    const updatedTabs = tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    updatedTabs[nextIdx]?.focus();
+  });
+}
+
 export function anchorPopoverToTrigger(
   popoverEl: HTMLElement,
   triggerEl: HTMLElement,
@@ -142,6 +183,11 @@ export function anchorPopoverToTrigger(
   if (align === 'start') {
     // RTL start edge = trigger's right edge
     left = rect.right - popWidth;
+    // Keep top-right popovers clear of the centered hero clock on desktop viewports
+    if (window.innerWidth >= 1040 && left < window.innerWidth / 2 + 120) {
+      const sidePad = Math.max(16, Math.min(32, Math.round(window.innerWidth * 0.03)));
+      left = Math.max(left, window.innerWidth - popWidth - sidePad);
+    }
     popoverEl.style.transformOrigin = 'top right';
   } else {
     // RTL end edge = trigger's left edge
