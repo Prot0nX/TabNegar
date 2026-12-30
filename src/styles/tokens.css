@@ -1,0 +1,165 @@
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name='color-scheme'][content='dark']) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name='color-scheme'][content='light']) {
+    color-scheme: light;
+  }
+
+  /* Warm Alabaster Light / Deep Obsidian Dark */
+  --bg-canvas: light-dark(#f8f7f4, #0f1115);
+  --bg-surface: light-dark(#ffffff, #171a21);
+  --bg-elevated: light-dark(#ffffff, #1b1f28);
+  --bg-subtle: light-dark(#f0eee9, #1f242e);
+  --bg-hover: light-dark(#e7e4dc, #272d3a);
+  --bg-chip: light-dark(rgba(255, 255, 255, 0.82), rgba(23, 26, 33, 0.78));
+
+  --border-subtle: light-dark(rgba(24, 24, 27, 0.08), rgba(255, 255, 255, 0.08));
+  --border-strong: light-dark(rgba(24, 24, 27, 0.16), rgba(255, 255, 255, 0.16));
+
+  --ink-primary: light-dark(#18181b, #f4f4f5);
+  --ink-secondary: light-dark(#52525b, #a1a1aa);
+  --ink-muted: light-dark(#6b6b76, #878e9c);
+  --ink-holiday: light-dark(#c81e3a, #f87171);
+  --ink-holiday-soft: light-dark(rgba(200, 30, 58, 0.09), rgba(248, 113, 113, 0.14));
+  --ink-success: light-dark(#0f766e, #2dd4bf);
+
+  /* Default accent: Cobalt / Persian Turquoise */
+  --accent: light-dark(#0d6e8a, #4cc3e0);
+  --accent-hover: light-dark(#0a5a72, #6bd0e8);
+  --accent-soft: light-dark(rgba(13, 110, 138, 0.1), rgba(76, 195, 224, 0.14));
+  --accent-border: light-dark(rgba(13, 110, 138, 0.28), rgba(76, 195, 224, 0.34));
+  --accent-ink: light-dark(#ffffff, #06181f);
+
+  /* Offset soft shadows */
+  --shadow-sm: light-dark(
+    0 1px 2px rgba(24, 24, 27, 0.05),
+    0 1px 2px rgba(0, 0, 0, 0.35)
+  );
+  --shadow-md: light-dark(
+    0 8px 24px -4px rgba(24, 24, 27, 0.08), 0 2px 6px rgba(24, 24, 27, 0.04),
+    0 12px 28px -4px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3)
+  );
+  --shadow-overlay: light-dark(
+    0 20px 48px -12px rgba(24, 24, 27, 0.16), 0 4px 12px rgba(24, 24, 27, 0.06),
+    0 24px 56px -12px rgba(0, 0, 0, 0.65), 0 4px 14px rgba(0, 0, 0, 0.4)
+  );
+
+  /* Typography */
+  --font-sans: 'Vazirmatn Variable', 'Vazirmatn', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 120ms;
+  --dur-ui: 160ms;
+  --dur-popover-in: 160ms;
+  --dur-popover-out: 120ms;
+  --dur-drawer-in: 220ms;
+  --dur-drawer-out: 160ms;
+
+  /* Dynamic layout defaults */
+  --qa-cols: 6;
+  --wp-blur: 4px;
+  --wp-dim: 35;
+}
+
+/* Curated accent palettes */
+:root[data-accent='slate'] {
+  --accent: light-dark(#27272a, #e4e4e7);
+  --accent-hover: light-dark(#18181b, #ffffff);
+  --accent-soft: light-dark(rgba(39, 39, 42, 0.09), rgba(228, 228, 231, 0.13));
+  --accent-border: light-dark(rgba(39, 39, 42, 0.28), rgba(228, 228, 231, 0.3));
+  --accent-ink: light-dark(#ffffff, #0f1115);
+}
+
+:root[data-accent='emerald'] {
+  --accent: light-dark(#0f766e, #2dd4bf);
+  --accent-hover: light-dark(#0d5f59, #5eead4);
+  --accent-soft: light-dark(rgba(15, 118, 110, 0.1), rgba(45, 212, 191, 0.14));
+  --accent-border: light-dark(rgba(15, 118, 110, 0.28), rgba(45, 212, 191, 0.34));
+  --accent-ink: light-dark(#ffffff, #04201e);
+}
+
+:root[data-accent='amber'] {
+  --accent: light-dark(#b45309, #f59e0b);
+  --accent-hover: light-dark(#92400e, #fbbf24);
+  --accent-soft: light-dark(rgba(180, 83, 9, 0.1), rgba(245, 158, 11, 0.15));
+  --accent-border: light-dark(rgba(180, 83, 9, 0.28), rgba(245, 158, 11, 0.34));
+  --accent-ink: light-dark(#ffffff, #1c1202);
+}
+
+:root[data-accent='rose'] {
+  --accent: light-dark(#be123c, #fb7185);
+  --accent-hover: light-dark(#9f1239, #fda4af);
+  --accent-soft: light-dark(rgba(190, 18, 60, 0.1), rgba(251, 113, 133, 0.14));
+  --accent-border: light-dark(rgba(190, 18, 60, 0.28), rgba(251, 113, 133, 0.34));
+  --accent-ink: light-dark(#ffffff, #240710);
+}
+
+/* Quiet atmospheric gradient backgrounds */
+:root[data-bg-kind='gradient'][data-bg-gradient='mist'] {
+  --canvas-bg-image: radial-gradient(
+      90% 70% at 85% 0%,
+      light-dark(rgba(13, 110, 138, 0.1), rgba(76, 195, 224, 0.1)),
+      transparent 65%
+    ),
+    radial-gradient(
+      70% 60% at 10% 100%,
+      light-dark(rgba(180, 155, 120, 0.1), rgba(99, 102, 241, 0.08)),
+      transparent 65%
+    );
+}
+
+:root[data-bg-kind='gradient'][data-bg-gradient='sand'] {
+  --canvas-bg-image: radial-gradient(
+      85% 75% at 80% 5%,
+      light-dark(rgba(194, 140, 80, 0.13), rgba(217, 155, 76, 0.1)),
+      transparent 68%
+    ),
+    radial-gradient(
+      75% 60% at 15% 95%,
+      light-dark(rgba(13, 110, 138, 0.06), rgba(56, 189, 248, 0.06)),
+      transparent 65%
+    );
+}
+
+:root[data-bg-kind='gradient'][data-bg-gradient='dusk'] {
+  --canvas-bg-image: radial-gradient(
+      85% 70% at 20% 0%,
+      light-dark(rgba(59, 91, 152, 0.11), rgba(96, 165, 250, 0.12)),
+      transparent 68%
+    ),
+    radial-gradient(
+      75% 65% at 90% 100%,
+      light-dark(rgba(190, 82, 104, 0.08), rgba(244, 114, 182, 0.08)),
+      transparent 65%
+    );
+}
+
+:root[data-bg-kind='gradient'][data-bg-gradient='pine'] {
+  --canvas-bg-image: radial-gradient(
+      85% 75% at 85% 10%,
+      light-dark(rgba(15, 118, 110, 0.11), rgba(45, 212, 191, 0.1)),
+      transparent 65%
+    ),
+    radial-gradient(
+      70% 60% at 10% 95%,
+      light-dark(rgba(120, 140, 110, 0.09), rgba(52, 211, 153, 0.06)),
+      transparent 65%
+    );
+}

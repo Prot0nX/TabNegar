@@ -1,0 +1,96 @@
+#wallpaper-layer,
+#wallpaper-scrim {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  display: none;
+}
+
+:root[data-has-wallpaper='true'] #wallpaper-layer {
+  display: block;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  filter: blur(var(--wp-blur, 4px));
+  transform: scale(1.06);
+}
+
+:root[data-has-wallpaper='true'] #wallpaper-scrim {
+  display: block;
+  background: #090b10;
+  opacity: calc(var(--wp-dim, 35) / 100);
+}
+
+.app-shell {
+  position: relative;
+  z-index: 1;
+  min-block-size: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding-inline: clamp(16px, 3vw, 32px);
+  padding-block: 16px 24px;
+  gap: 16px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.topbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.stage {
+  inline-size: 100%;
+  max-inline-size: 760px;
+  margin-inline: auto;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding-block: 8px 6vh;
+}
+
+/* Adaptive high-contrast mode when user uploads a wallpaper photo */
+:root[data-has-wallpaper='true'] .clock-time,
+:root[data-has-wallpaper='true'] .clock-greeting,
+:root[data-has-wallpaper='true'] .qa-label {
+  color: #fafafa;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
+}
+
+:root[data-has-wallpaper='true'] .clock-greeting {
+  color: rgba(250, 250, 250, 0.88);
+}
+
+:root[data-has-wallpaper='true'] .chip-btn,
+:root[data-has-wallpaper='true'] .search-shell,
+:root[data-has-wallpaper='true'] .qa-icon-box {
+  background: light-dark(rgba(255, 255, 255, 0.84), rgba(20, 23, 30, 0.78));
+  backdrop-filter: blur(14px);
+  border-color: light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.14));
+}
+
+@media (max-width: 640px) {
+  .app-shell {
+    padding-block: 12px 20px;
+  }
+
+  .stage {
+    gap: 20px;
+    padding-block: 12px 2vh;
+  }
+
+  .chip-label-hide-sm {
+    display: none;
+  }
+}

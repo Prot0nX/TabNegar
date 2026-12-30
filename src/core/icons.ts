@@ -1,0 +1,218 @@
+type SvgShape =
+  | ['path', string]
+  | ['circle', number, number, number]
+  | ['line', number, number, number, number]
+  | ['rect', number, number, number, number, number?]
+  | ['polyline', string];
+
+export type WeatherIconName =
+  | 'sun'
+  | 'moon'
+  | 'cloud-sun'
+  | 'cloud-moon'
+  | 'cloud'
+  | 'fog'
+  | 'rain'
+  | 'snow'
+  | 'storm';
+
+export type IconName =
+  | 'calendar'
+  | 'bookmark'
+  | 'check-square'
+  | 'sliders'
+  | 'search'
+  | 'plus'
+  | 'x'
+  | 'more'
+  | 'chevron-right'
+  | 'chevron-left'
+  | 'chevron-down'
+  | 'folder'
+  | 'pin'
+  | 'check'
+  | 'trash'
+  | 'copy'
+  | 'refresh'
+  | 'globe'
+  | 'upload'
+  | 'download'
+  | 'arrow-up-right'
+  | WeatherIconName;
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const ICON_SHAPES: Record<IconName, SvgShape[]> = {
+  calendar: [
+    ['rect', 3, 4, 18, 18, 2],
+    ['line', 16, 2, 16, 6],
+    ['line', 8, 2, 8, 6],
+    ['line', 3, 10, 21, 10],
+  ],
+  bookmark: [['path', 'M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z']],
+  'check-square': [
+    ['rect', 3, 3, 18, 18, 3],
+    ['polyline', '9 12 11 14 15 10'],
+  ],
+  sliders: [
+    ['line', 4, 21, 4, 14],
+    ['line', 4, 10, 4, 3],
+    ['line', 12, 21, 12, 12],
+    ['line', 12, 8, 12, 3],
+    ['line', 20, 21, 20, 16],
+    ['line', 20, 12, 20, 3],
+    ['line', 2, 14, 6, 14],
+    ['line', 10, 8, 14, 8],
+    ['line', 18, 16, 22, 16],
+  ],
+  search: [
+    ['circle', 11, 11, 7],
+    ['line', 20, 20, 16.2, 16.2],
+  ],
+  plus: [
+    ['line', 12, 5, 12, 19],
+    ['line', 5, 12, 19, 12],
+  ],
+  x: [
+    ['line', 18, 6, 6, 18],
+    ['line', 6, 6, 18, 18],
+  ],
+  more: [
+    ['circle', 12, 5, 1],
+    ['circle', 12, 12, 1],
+    ['circle', 12, 19, 1],
+  ],
+  'chevron-right': [['polyline', '9 18 15 12 9 6']],
+  'chevron-left': [['polyline', '15 18 9 12 15 6']],
+  'chevron-down': [['polyline', '6 9 12 15 18 9']],
+  folder: [['path', 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z']],
+  pin: [
+    ['path', 'M12 17v5'],
+    ['path', 'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6a1 1 0 0 1 1-1h1V3H7v2h1a1 1 0 0 1 1 1z'],
+  ],
+  check: [['polyline', '20 6 9 17 4 12']],
+  trash: [
+    ['polyline', '3 6 5 6 21 6'],
+    ['path', 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6'],
+    ['path', 'M10 11v6'],
+    ['path', 'M14 11v6'],
+    ['path', 'M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2'],
+  ],
+  copy: [
+    ['rect', 9, 9, 13, 13, 2],
+    ['path', 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'],
+  ],
+  refresh: [
+    ['path', 'M21 12a9 9 0 1 1-2.64-6.36'],
+    ['polyline', '21 3 21 9 15 9'],
+  ],
+  globe: [
+    ['circle', 12, 12, 9],
+    ['line', 3, 12, 21, 12],
+    ['path', 'M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18'],
+  ],
+  upload: [
+    ['path', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'],
+    ['polyline', '17 8 12 3 7 8'],
+    ['line', 12, 3, 12, 15],
+  ],
+  download: [
+    ['path', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'],
+    ['polyline', '7 10 12 15 17 10'],
+    ['line', 12, 15, 12, 3],
+  ],
+  'arrow-up-right': [
+    ['line', 7, 17, 17, 7],
+    ['polyline', '7 7 17 7 17 17'],
+  ],
+  sun: [
+    ['circle', 12, 12, 4],
+    ['line', 12, 2, 12, 4],
+    ['line', 12, 20, 12, 22],
+    ['line', 4.93, 4.93, 6.34, 6.34],
+    ['line', 17.66, 17.66, 19.07, 19.07],
+    ['line', 2, 12, 4, 12],
+    ['line', 20, 12, 22, 12],
+    ['line', 4.93, 19.07, 6.34, 17.66],
+    ['line', 17.66, 6.34, 19.07, 4.93],
+  ],
+  moon: [['path', 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z']],
+  'cloud-sun': [
+    ['path', 'M12 2v2'],
+    ['path', 'M4.93 4.93l1.41 1.41'],
+    ['path', 'M20 12h2'],
+    ['path', 'M19.07 4.93l-1.41 1.41'],
+    ['path', 'M15.947 12.65a4 4 0 0 0-5.925-4.128'],
+    ['path', 'M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6z'],
+  ],
+  'cloud-moon': [
+    ['path', 'M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6z'],
+    ['path', 'M18 11a4 4 0 0 0-4.9-5.2A5 5 0 0 1 18 11z'],
+  ],
+  cloud: [['path', 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z']],
+  fog: [
+    ['path', 'M4 14h16'],
+    ['path', 'M6 18h12'],
+    ['path', 'M17.5 10H9a4.5 4.5 0 0 1 4.2-6 4 4 0 0 1 4.3 6z'],
+  ],
+  rain: [
+    ['path', 'M16 13V17'],
+    ['path', 'M8 13V17'],
+    ['path', 'M12 15V19'],
+    ['path', 'M20 16.58A5 5 0 0 0 18 7h-1.26A8 8 0 1 0 4 15.25'],
+  ],
+  snow: [
+    ['path', 'M20 17.58A5 5 0 0 0 18 8h-1.26A8 8 0 1 0 4 16.25'],
+    ['line', 8, 16, 8.01, 16],
+    ['line', 8, 20, 8.01, 20],
+    ['line', 12, 18, 12.01, 18],
+    ['line', 12, 22, 12.01, 22],
+    ['line', 16, 16, 16.01, 16],
+    ['line', 16, 20, 16.01, 20],
+  ],
+  storm: [
+    ['path', 'M19 16.9A5 5 0 0 0 18 7h-1.26a8 8 0 1 0-11.62 9'],
+    ['polyline', '13 11 9 17 15 17 11 23'],
+  ],
+};
+
+export function icon(name: IconName, size = 18): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.75');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+
+  for (const shape of ICON_SHAPES[name]) {
+    const type = shape[0];
+    const node = document.createElementNS(SVG_NS, type);
+    if (type === 'path') {
+      node.setAttribute('d', shape[1]);
+    } else if (type === 'circle') {
+      node.setAttribute('cx', String(shape[1]));
+      node.setAttribute('cy', String(shape[2]));
+      node.setAttribute('r', String(shape[3]));
+    } else if (type === 'line') {
+      node.setAttribute('x1', String(shape[1]));
+      node.setAttribute('y1', String(shape[2]));
+      node.setAttribute('x2', String(shape[3]));
+      node.setAttribute('y2', String(shape[4]));
+    } else if (type === 'rect') {
+      node.setAttribute('x', String(shape[1]));
+      node.setAttribute('y', String(shape[2]));
+      node.setAttribute('width', String(shape[3]));
+      node.setAttribute('height', String(shape[4]));
+      if (shape[5] !== undefined) node.setAttribute('rx', String(shape[5]));
+    } else if (type === 'polyline') {
+      node.setAttribute('points', shape[1]);
+    }
+    svg.appendChild(node);
+  }
+
+  return svg;
+}
