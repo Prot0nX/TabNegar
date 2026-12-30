@@ -12,6 +12,7 @@ import {
 import { icon, type WeatherIconName } from '../core/icons';
 import { formatDigits, pad2 } from '../core/numerals';
 import type { Store } from '../core/store';
+import { showToast } from '../core/toast';
 import type { CityLocation, DailyForecastItem, WeatherCache } from '../core/types';
 
 export const WEATHER_TTL_MS = 30 * 60 * 1000;
@@ -361,12 +362,131 @@ export function mountWeather(
   triggerBtn: HTMLButtonElement,
   popoverEl: HTMLElement,
   store: Store,
-  onOpenSettingsCity: () => void,
+  _onOpenSettingsCity: () => void,
   getPreviewIcon?: () => WeatherIconName | null
 ): { refresh(force?: boolean): Promise<void>; close(instant?: boolean): void; syncView(): void } {
   const coordinator = createWeatherRequestCoordinator();
   let loading = false;
   let offlineError = false;
+  let lastErrorAt: number | null = null;
+  let inlineCityOpen = false;
+  let inlineCityQuery = '';
+  let inlineCitySearching = false;
+  let inlineCityError = '';
+  let inlineCityResults: CityLocation[] = [];
+  let inlineCityFromTypo = false;
+
+  function formatClockStamp(ts: number, numerals: 'fa' | 'en'): string {
+    const d = new Date(ts);
+    return formatDigits(`${pad2(d.getHours())}:${pad2(d.getMinutes())}`, numerals);
+  }
+
+  function buildInlineCityPicker(): HTMLElement {
+    const input = el('input', {
+      id: 'weather-inline-city',
+      className: 'field-input',
+      type: 'search',
+      placeholder: 'نام شهر (مثلاً شیراز، تهران)…',
+      value: inlineCityQuery,
+      attrs: { 'aria-label': 'جستجوی سریع شهر آب‌وهوا' },
+      on: {
+        input: () => {
+          inlineCityQuery = input.value;
+        },
+      },
+    });
+
+    const form = el(
+      'form',
+      {
+        className: 'todo-form',
+        on: {
+          submit: async (ev) => {
+            ev.preventDefault();
+            const q = input.value.trim();
+            inlineCityQuery = q;
+            if (q.length < 2) {
+              inlineCityError = 'حداقل ۲ حرف وارد کنید.';
+              inlineCityResults = [];
+              inlineCityFromTypo = false;
+              renderPopover();
+              return;
+            }
+            inlineCitySearching = true;
+            inlineCityError = '';
+            inlineCityFromTypo = false;
+            renderPopover();
+            try {
+              const res = await searchCitiesWithSuggestions(q);
+              inlineCityResults = res.cities;
+              inlineCityFromTypo = res.suggestedFromTypo;
+              if (inlineCityResults.length === 0) {
+                inlineCityError = 'شهری پیدا نشد. املای شهر را بررسی کنید.';
+              }
+            } catch {
+              inlineCityError = 'جستجو ممکن نشد. اتصال اینترنت را بررسی کنید.';
+              inlineCityResults = [];
+              inlineCityFromTypo = false;
+            } finally {
+              inlineCitySearching = false;
+              renderPopover();
+            }
+          },
+        },
+      },
+      input,
+      el('button', {
+        className: 'btn',
+        type: 'submit',
+        disabled: inlineCitySearching,
+        text: inlineCitySearching ? '…' : 'جستجو',
+      })
+    );
+
+    const wrap = el('div', { className: 'weather-inline-city' }, form);
+
+    if (inlineCityError) {
+      wrap.appendChild(el('p', { className: 'field-error', text: inlineCityError }));
+    }
+
+    if (inlineCityResults.length > 0) {
+      const box = el('div', { className: 'city-results' });
+      if (inlineCityFromTypo) {
+        box.appendChild(
+          el('span', { className: 'field-label', text: 'منظورتان یکی از این شهرها بود؟' })
+        );
+      }
+      for (const city of inlineCityResults.slice(0, 5)) {
+        box.appendChild(
+          el(
+            'button',
+            {
+              className: 'city-result-btn',
+              type: 'button',
+              on: {
+                click: async () => {
+                  inlineCityOpen = false;
+                  inlineCityQuery = '';
+                  inlineCityError = '';
+                  inlineCityResults = [];
+                  inlineCityFromTypo = false;
+                  await store.updateSettings({ weatherCity: city });
+                  await store.setWeatherCache(null);
+                  showToast(`شهر آب‌وهوا روی «${city.name}» تنظیم شد`);
+                  void refresh(true);
+                },
+              },
+            },
+            el('span', { text: city.name }),
+            city.region ? el('span', { className: 'chip-meta', text: city.region }) : null
+          )
+        );
+      }
+      wrap.appendChild(box);
+    }
+
+    return wrap;
+  }
 
   function renderChip(): void {
     const { settings, weatherCache } = store.getState();
@@ -405,39 +525,46 @@ export function mountWeather(
     clear(popoverEl);
 
     if (!weatherCache) {
+      const failText =
+        offlineError && lastErrorAt
+          ? `تلاش ناموفق در ${formatClockStamp(lastErrorAt, numerals)} — اتصال اینترنت را بررسی کنید.`
+          : offlineError
+            ? 'دریافت وضعیت آب‌وهوا ممکن نشد. اتصال اینترنت را بررسی کنید.'
+            : 'در حال دریافت وضعیت آب‌وهوا…';
       popoverEl.append(
         el(
           'div',
           { className: 'empty-state', attrs: { style: 'padding-block: 16px;' } },
           icon('cloud', 24),
-          el('div', {
-            text: offlineError
-              ? 'دریافت وضعیت آب‌وهوا ممکن نشد. اتصال اینترنت را بررسی کنید.'
-              : 'در حال دریافت وضعیت آب‌وهوا…',
-          }),
+          el('div', { text: failText }),
           el(
             'div',
             { className: 'modal-actions-end' },
             el('button', {
               className: 'btn',
               type: 'button',
-              text: 'تلاش مجدد',
+              disabled: loading,
+              text: loading ? 'در حال تلاش…' : 'تلاش مجدد',
               on: { click: () => void refresh(true) },
             }),
             el('button', {
               className: 'btn btn-ghost',
               type: 'button',
-              text: 'تغییر شهر',
+              text: inlineCityOpen ? 'بستن' : 'تغییر شهر',
               on: {
                 click: () => {
-                  popoverEl.hidePopover();
-                  onOpenSettingsCity();
+                  inlineCityOpen = !inlineCityOpen;
+                  renderPopover();
+                  if (inlineCityOpen) {
+                    popoverEl.querySelector<HTMLInputElement>('#weather-inline-city')?.focus();
+                  }
                 },
               },
             })
           )
         )
       );
+      if (inlineCityOpen) popoverEl.appendChild(buildInlineCityPicker());
       return;
     }
 
@@ -507,9 +634,12 @@ export function mountWeather(
       { className: 'weather-pop-foot' },
       el('span', {
         className: 'cal-note',
-        text: offlineError
-          ? `آخرین داده کش (${updatedStr})`
-          : `به‌روزرسانی ${updatedStr}`,
+        text:
+          offlineError && lastErrorAt
+            ? `تلاش ناموفق در ${formatClockStamp(lastErrorAt, numerals)} · کش ${updatedStr}`
+            : offlineError
+              ? `آخرین داده کش (${updatedStr})`
+              : `به‌روزرسانی ${updatedStr}`,
       }),
       el(
         'div',
@@ -529,11 +659,14 @@ export function mountWeather(
         el('button', {
           className: 'btn btn-ghost',
           type: 'button',
-          text: 'تغییر شهر',
+          text: inlineCityOpen ? 'بستن' : 'تغییر شهر',
           on: {
             click: () => {
-              popoverEl.hidePopover();
-              onOpenSettingsCity();
+              inlineCityOpen = !inlineCityOpen;
+              renderPopover();
+              if (inlineCityOpen) {
+                popoverEl.querySelector<HTMLInputElement>('#weather-inline-city')?.focus();
+              }
             },
           },
         })
@@ -577,6 +710,9 @@ export function mountWeather(
     } else {
       popoverEl.append(head, stats, foot);
     }
+    if (inlineCityOpen) {
+      popoverEl.appendChild(buildInlineCityPicker());
+    }
   }
 
   async function refresh(force = false): Promise<void> {
@@ -597,9 +733,11 @@ export function mountWeather(
       const latestCity = store.getState().settings.weatherCity;
       if (latestCity.name !== targetCity.name) return;
       offlineError = false;
+      lastErrorAt = null;
       await store.setWeatherCache(fresh);
     } catch {
       offlineError = true;
+      lastErrorAt = Date.now();
     } finally {
       loading = coordinator.isBusy();
       renderChip();
@@ -614,6 +752,10 @@ export function mountWeather(
       renderPopover();
       anchorPopoverToTrigger(popoverEl, triggerBtn, 'start');
       clearInstantAfterFrame(popoverEl);
+    } else {
+      inlineCityOpen = false;
+      inlineCityError = '';
+      inlineCityResults = [];
     }
   });
 

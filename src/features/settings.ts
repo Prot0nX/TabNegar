@@ -1217,7 +1217,7 @@ export function mountSettingsDrawer(
       resetAllRow
     );
 
-    // 5. Keyboard Shortcuts reference
+    // 5. Keyboard Shortcuts reference & contextual tips
     const shortcuts: Array<[string, string[]]> = [
       ['جستجو و ماشین‌حساب', ['/', 'Ctrl+K']],
       ['تقویم دوگانه', ['C']],
@@ -1226,6 +1226,7 @@ export function mountSettingsDrawer(
       ['تایمر تمرکز', ['T']],
       ['حالت تمرکز (Zen)', ['Z']],
       ['تنظیمات', [',']],
+      ['راهنمای میانبرها', ['?']],
       ['بستن پنل', ['Esc']],
     ];
 
@@ -1248,6 +1249,16 @@ export function mountSettingsDrawer(
             )
           )
         )
+      ),
+      el(
+        'div',
+        { className: 'tips-box' },
+        el('div', {
+          text: 'نکته جستجو: معادله یا تبدیل واحد بنویسید (مثل «200+10%» یا «۱۰ کیلومتر به متر») و با Enter کپی کنید.',
+        }),
+        el('div', {
+          text: 'نکته دسترسی سریع: با کلیک‌راست روی هر سایت می‌توانید آن را سریع ویرایش یا جابه‌جا کنید.',
+        })
       )
     );
 

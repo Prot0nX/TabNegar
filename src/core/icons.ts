@@ -45,6 +45,8 @@ export type IconName =
   | 'volume-x'
   | 'eye'
   | 'eye-off'
+  | 'focus'
+  | 'minimize'
   | 'calculator'
   | 'layers'
   | WeatherIconName;
@@ -161,6 +163,19 @@ const ICON_SHAPES: Record<IconName, SvgShape[]> = {
     ['path', 'M17.94 17.94A10.07 10.07 0 0 1 12 19c-6.5 0-10-7-10-7a18.45 18.45 0 0 1 5.06-5.94'],
     ['path', 'M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19'],
     ['line', 1, 1, 23, 23],
+  ],
+  focus: [
+    ['path', 'M3 7V5a2 2 0 0 1 2-2h2'],
+    ['path', 'M17 3h2a2 2 0 0 1 2 2v2'],
+    ['path', 'M21 17v2a2 2 0 0 1-2 2h-2'],
+    ['path', 'M7 21H5a2 2 0 0 1-2-2v-2'],
+    ['circle', 12, 12, 2.5],
+  ],
+  minimize: [
+    ['path', 'M8 3v3a2 2 0 0 1-2 2H3'],
+    ['path', 'M21 8h-3a2 2 0 0 1-2-2V3'],
+    ['path', 'M3 16h3a2 2 0 0 1 2 2v3'],
+    ['path', 'M16 21v-3a2 2 0 0 1 2-2h3'],
   ],
   calculator: [
     ['rect', 4, 2, 16, 20, 2],

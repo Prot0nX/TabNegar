@@ -6,6 +6,7 @@ export type ShortcutAction =
   | 'timer'
   | 'zen'
   | 'settings'
+  | 'help'
   | 'escape';
 
 export interface ShortcutEventLike {
@@ -14,6 +15,7 @@ export interface ShortcutEventLike {
   ctrlKey: boolean;
   metaKey: boolean;
   altKey: boolean;
+  shiftKey?: boolean;
   target: EventTarget | null;
   defaultPrevented?: boolean;
   repeat?: boolean;
@@ -28,6 +30,7 @@ export interface ShortcutHandlers {
   onTimer(): void;
   onZen(): void;
   onSettings(): void;
+  onHelp?: () => void;
   onEscape(): void;
 }
 
@@ -60,9 +63,13 @@ export function resolveShortcutAction(event: ShortcutEventLike): ShortcutAction 
     return null;
   }
 
+  if (event.key === '?' || event.key === '؟') {
+    return 'help';
+  }
+
   switch (event.code) {
     case 'Slash':
-      return 'search';
+      return event.shiftKey ? 'help' : 'search';
     case 'KeyC':
       return 'calendar';
     case 'KeyB':
@@ -112,6 +119,9 @@ export function bindGlobalShortcuts(handlers: ShortcutHandlers): () => void {
         break;
       case 'settings':
         handlers.onSettings();
+        break;
+      case 'help':
+        handlers.onHelp?.();
         break;
     }
   };

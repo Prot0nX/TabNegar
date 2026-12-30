@@ -49,4 +49,11 @@ describe('layout-independent keyboard shortcuts (Review Focus #4)', () => {
     expect(resolveShortcutAction({ code: 'KeyC', key: 'c', ctrlKey: false, metaKey: false, altKey: false, target: body, repeat: true })).toBeNull();
     expect(resolveShortcutAction({ code: 'KeyC', key: 'c', ctrlKey: false, metaKey: false, altKey: false, target: body, isComposing: true })).toBeNull();
   });
+
+  it('resolves ? (Shift+Slash in English or Persian layout) to help while keeping / as search', () => {
+    const body = fakeTarget('BODY');
+    expect(resolveShortcutAction({ code: 'Slash', key: '?', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, target: body })).toBe('help');
+    expect(resolveShortcutAction({ code: 'Slash', key: '؟', shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, target: body })).toBe('help');
+    expect(resolveShortcutAction({ code: 'Slash', key: '/', shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, target: body })).toBe('search');
+  });
 });

@@ -6,7 +6,7 @@ import './styles/overlays.css';
 import './styles/motion.css';
 
 import { mountCalendar } from './calendar/calendar-ui';
-import { el } from './core/dom';
+import { applyInstantMode, el, enableDialogBackdropFallback } from './core/dom';
 import { icon, type WeatherIconName } from './core/icons';
 import { sanitizeWallpaperDataUrl } from './core/sanitize';
 import { createStorageService } from './core/storage';
@@ -143,7 +143,7 @@ async function bootstrap(): Promise<void> {
       title: 'حالت تمرکز Zen (Z)',
       attrs: { 'aria-label': 'فعال کردن حالت تمرکز Zen (میانبر Z)' },
     },
-    icon('eye', 16)
+    icon('focus', 16)
   );
 
   const settingsBtn = el(
@@ -179,7 +179,7 @@ async function bootstrap(): Promise<void> {
       hidden: true,
       attrs: { 'aria-label': 'خروج از حالت تمرکز Zen' },
     },
-    icon('eye-off', 15),
+    icon('minimize', 15),
     el('span', { text: 'خروج از تمرکز' }),
     el('kbd', { className: 'kbd-hint', text: 'Z' })
   );
@@ -230,6 +230,74 @@ async function bootstrap(): Promise<void> {
     attrs: { 'aria-label': 'تنظیمات و شخصی‌سازی' },
   });
 
+  const shortcutsDialog = el('dialog', {
+    id: 'shortcuts-modal',
+    className: 'tn-modal',
+    closedby: 'any',
+    attrs: { 'aria-labelledby': 'shortcuts-modal-title' },
+  });
+  enableDialogBackdropFallback(shortcutsDialog);
+
+  const shortcutItems: Array<[string, string[]]> = [
+    ['جستجو و ماشین‌حساب', ['/', 'Ctrl+K']],
+    ['تقویم دوگانه', ['C']],
+    ['بوکمارک‌ها', ['B']],
+    ['کارها و یادداشت', ['N']],
+    ['تایمر تمرکز', ['T']],
+    ['حالت تمرکز (Zen)', ['Z']],
+    ['تنظیمات', [',']],
+    ['راهنمای میانبرها', ['?']],
+    ['بستن پنل', ['Esc']],
+  ];
+
+  shortcutsDialog.append(
+    el(
+      'div',
+      { className: 'shortcuts-modal-body' },
+      el(
+        'div',
+        { className: 'drawer-header', attrs: { style: 'padding: 0 0 12px;' } },
+        el('h2', { id: 'shortcuts-modal-title', className: 'drawer-title', text: 'میانبرها و نکات سریع' }),
+        el(
+          'button',
+          {
+            className: 'btn-icon',
+            type: 'button',
+            attrs: { 'aria-label': 'بستن راهنمای میانبرها' },
+            on: { click: () => shortcutsDialog.close() },
+          },
+          icon('x', 18)
+        )
+      ),
+      el(
+        'div',
+        { className: 'shortcut-grid' },
+        ...shortcutItems.map(([label, keys]) =>
+          el(
+            'div',
+            { className: 'shortcut-row' },
+            el('span', { text: label }),
+            el(
+              'span',
+              { className: 'shortcut-keys' },
+              ...keys.map((k) => el('kbd', { className: 'kbd-hint', text: k }))
+            )
+          )
+        )
+      ),
+      el(
+        'div',
+        { className: 'tips-box' },
+        el('div', {
+          text: 'ماشین‌حساب فوری: در جستجو بنویسید «200 + 10%» یا «۱۰ کیلومتر به متر» و Enter بزنید.',
+        }),
+        el('div', {
+          text: 'دسترسی سریع: با کلیک‌راست روی هر سایت آن را ویرایش کنید یا با کشیدن جابه‌جا نمایید.',
+        })
+      )
+    )
+  );
+
   app.append(header, stage, zenExitBtn);
   document.body.append(
     calendarPopover,
@@ -237,7 +305,8 @@ async function bootstrap(): Promise<void> {
     timerPopover,
     bookmarksDialog,
     notesDialog,
-    settingsDialog
+    settingsDialog,
+    shortcutsDialog
   );
 
   store.subscribe(applyVisualTheme);
@@ -329,6 +398,10 @@ async function bootstrap(): Promise<void> {
     notes.close(instant);
     settings.close(instant);
     quickAccess.closeModal(instant);
+    if (shortcutsDialog.open) {
+      applyInstantMode(shortcutsDialog, instant);
+      shortcutsDialog.close();
+    }
   }
 
   bindGlobalShortcuts({
@@ -376,6 +449,16 @@ async function bootstrap(): Promise<void> {
       closeAllOverlays(true);
       if (!wasOpen) settings.open(true);
     },
+    onHelp: () => {
+      if (quickAccess.isModalOpen()) return;
+      if (zenActive) setZenMode(false);
+      const wasOpen = shortcutsDialog.open;
+      closeAllOverlays(true);
+      if (!wasOpen) {
+        applyInstantMode(shortcutsDialog, true);
+        shortcutsDialog.showModal();
+      }
+    },
     onEscape: () => {
       if (zenActive) {
         setZenMode(false);
@@ -383,6 +466,7 @@ async function bootstrap(): Promise<void> {
       }
       if (
         quickAccess.isModalOpen() ||
+        shortcutsDialog.open ||
         calendar.isOpen() ||
         pomodoro.isOpen() ||
         bookmarks.isOpen() ||
